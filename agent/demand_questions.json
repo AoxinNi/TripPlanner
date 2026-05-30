@@ -1,0 +1,138 @@
+{
+  "activity": "A1",
+  "activityLabel": "需求采集",
+  "description": "需求采集阶段的结构化问卷。每个问题对应操作本体中的一个 Execution 动作；用户回答后，答案按 writeTarget 写入临时数据库 temp_db.json。所有问题均为 op→数据本体→临时数据库 的写入，不读取全部数据库。",
+  "writeTargetLegend": {
+    "requirementSpec": "写入 temp_db 中 id=req_001（RequirementSpec）节点的 props.<字段>",
+    "createNode": "在 temp_db.nodes 中新建一个本体类型实例（type=ontologyClass），并按 link 关系挂接",
+    "appendNodes": "可生成多个同类型实例（如多条约束），逐条追加到 temp_db.nodes"
+  },
+  "questions": [
+    {
+      "id": "q_destination",
+      "order": 1,
+      "action": "collectDestination",
+      "ontologyClass": "Region",
+      "prompt": "您这趟想去哪里？（目的地城市或地区）",
+      "answerType": "string",
+      "required": true,
+      "examples": ["杭州", "成都", "西安"],
+      "writeTarget": {
+        "requirementSpec": "destination",
+        "createNode": { "type": "Region", "idHint": "region", "labelFrom": "answer", "note": "数据本体中无 RequirementSpec→Region 关系；Region 实例独立存在，由 req_001.props.destination 字段引用其 label" }
+      }
+    },
+    {
+      "id": "q_origin",
+      "order": 2,
+      "action": "collectOrigin",
+      "ontologyClass": "RequirementSpec",
+      "prompt": "您从哪个城市出发？（用于安排城际交通）",
+      "answerType": "string",
+      "required": false,
+      "examples": ["上海", "北京"],
+      "writeTarget": { "requirementSpec": "origin" }
+    },
+    {
+      "id": "q_date_range",
+      "order": 3,
+      "action": "collectDateRange",
+      "ontologyClass": "RequirementSpec",
+      "prompt": "计划哪几天出行、玩几天？（如 2026-06-01 至 06-03，共 3 天）",
+      "answerType": "object",
+      "required": true,
+      "fields": {
+        "dates": { "type": "string", "format": "YYYY-MM-DD..YYYY-MM-DD", "prompt": "出行日期区间" },
+        "days": { "type": "integer", "min": 1, "prompt": "总天数" }
+      },
+      "examples": [{ "dates": "2026-06-01..03", "days": 3 }],
+      "writeTarget": { "requirementSpec": ["dates", "days"] }
+    },
+    {
+      "id": "q_party",
+      "order": 4,
+      "action": "collectPartyProfile",
+      "ontologyClass": "Traveler",
+      "prompt": "几位同行？成人、儿童各几位？如有儿童请说明年龄。",
+      "answerType": "object",
+      "required": true,
+      "fields": {
+        "adults": { "type": "integer", "min": 1, "prompt": "成人数" },
+        "children": { "type": "integer", "min": 0, "prompt": "儿童数" },
+        "childAges": { "type": "array", "items": "integer", "required": false, "prompt": "各儿童年龄" }
+      },
+      "examples": [{ "adults": 2, "children": 1, "childAges": [6] }],
+      "writeTarget": {
+        "requirementSpec": "party",
+        "createNode": {
+          "type": "Traveler",
+          "id": "traveler_main",
+          "labelTemplate": "{adults}大{children}小",
+          "propsFrom": ["adults", "children", "childAges"],
+          "link": { "source": "self", "rel": "expresses", "target": "req_001" }
+        }
+      }
+    },
+    {
+      "id": "q_budget",
+      "order": 5,
+      "action": "collectBudget",
+      "ontologyClass": "RequirementSpec",
+      "prompt": "预算大概多少？是总预算还是人均预算？",
+      "answerType": "object",
+      "required": false,
+      "fields": {
+        "budget": { "type": "number", "prompt": "金额（元）" },
+        "budgetBasis": { "type": "enum", "options": ["total", "perPerson"], "prompt": "总预算 / 人均" }
+      },
+      "examples": [{ "budget": 9000, "budgetBasis": "total" }],
+      "writeTarget": { "requirementSpec": ["budget", "budgetBasis"] }
+    },
+    {
+      "id": "q_preferences",
+      "order": 6,
+      "action": "collectPreferences",
+      "ontologyClass": "PreferenceTag",
+      "prompt": "您偏好哪些主题？（可多选，或自由补充）",
+      "answerType": "array",
+      "items": "string",
+      "required": false,
+      "options": ["自然", "文化", "历史", "亲子", "美食", "购物", "夜景", "演出", "小众", "慢节奏", "深度游"],
+      "examples": [["自然", "文化", "亲子", "慢节奏"]],
+      "writeTarget": { "requirementSpec": "prefs" }
+    },
+    {
+      "id": "q_constraints",
+      "order": 7,
+      "action": "collectConstraints",
+      "ontologyClass": "Constraint",
+      "prompt": "有没有必去的地方、想避免的活动、或其他限制/忌讳？（如 必去西湖、避免爬山、人均≤3000）",
+      "answerType": "array",
+      "required": false,
+      "itemSchema": {
+        "kind": { "type": "enum", "options": ["mustVisit", "avoid", "budget", "pace", "other"], "prompt": "约束类型" },
+        "label": { "type": "string", "prompt": "约束内容（用于展示）" }
+      },
+      "examples": [
+        [
+          { "kind": "mustVisit", "label": "必去西湖" },
+          { "kind": "avoid", "label": "避免爬山" },
+          { "kind": "budget", "label": "人均≤3000" }
+        ]
+      ],
+      "writeTarget": {
+        "appendNodes": {
+          "type": "Constraint",
+          "idHint": "c",
+          "labelFrom": "item.label",
+          "propsFrom": ["kind"],
+          "link": { "source": "req_001", "rel": "specifies", "target": "self" }
+        },
+        "requirementSpec": {
+          "mustVisit": "items where kind=mustVisit -> label",
+          "avoid": "items where kind=avoid -> label"
+        }
+      }
+    }
+  ]
+}

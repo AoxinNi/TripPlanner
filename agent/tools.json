@@ -1,0 +1,478 @@
+{
+  "name": "行程定制 Agent · 操作本体执行工具集",
+  "purpose": "让 LLM Agent 严格按【操作本体】的节点顺序执行任务，而不是自由发挥。Agent 的职责被收窄为：(1) 用自然语言润色/追问本体已经规定好的问题；(2) 把用户自由文本解析成结构化字段；(3) 在分支点做判断。要做什么、按什么顺序做、写到哪里，全部由本体与工具决定。",
+  "principle": [
+    "节点顺序由本体决定：Agent 不能跳步、不能凭空创造步骤，只能调用 get_current_step 拿到当前应执行的节点。",
+    "问题由本体决定：ask_user 类节点要问什么，来自 agent/demand_questions.json，Agent 只能润色不能更换语义。",
+    "写入路径由本体决定：record_answer / query_database 按节点的 writeTarget / flows 规则写入 agent/temp_db.json，Agent 不能自定义存储结构。",
+    "推进由校验把关：complete_step 只有在该节点的必填产物已写入临时数据库时才放行游标。"
+  ],
+  "ontologySource": {
+    "operation_and_flows": "data/unified_view.json (operation.nodes/edges + flows[])",
+    "question_text": "agent/demand_questions.json",
+    "write_target": "agent/temp_db.json"
+  },
+  "orderingRule": {
+    "activities": "对 Activity 节点按 flowsTo 取前向拓扑序 → [A1,A2,A3,A4,A5,A6]。A5→A4 为修订回环（条件分支），不计入默认前向游标。",
+    "actionsWithinActivity": "按 operation 中 contains 边列出的顺序。",
+    "globalSequence": "依次拼接每个 Activity 的 contained actions，得到 41 步固定序列（见 stepSequence）。",
+    "cursor": "工具内部维护一个游标指向首个未完成节点；get_current_step 返回它，complete_step 推进它。"
+  },
+  "interactionTypes": {
+    "ask_user": "向用户提问并把答案结构化写入临时库（A1 需求采集的 7 步 + A5 确认行程）。",
+    "query_database": "DataQuery 节点：从临时库取参数 → 经数据本体查资源相关数据库 → 把筛选结果写回临时库（仅 A2 中 4 个静态数据查询：景点、餐厅、开放时间、预约规则）。",
+    "system_generate": "Execution 生成类：由系统调用外部 API 或对临时库已有数据做计算，产物写回临时库。涵盖 A2 的 API 实时查询（酒店/演出/交通/天气）、A3 编排、A4 校验、A5 编辑、A6 输出。"
+  },
+  "stepSequence": [
+    {
+      "i": 1,
+      "id": "collectDestination",
+      "activity": "A1",
+      "label": "采集目的地",
+      "interaction": "ask_user"
+    },
+    {
+      "i": 2,
+      "id": "collectDateRange",
+      "activity": "A1",
+      "label": "采集出行日期与天数",
+      "interaction": "ask_user"
+    },
+    {
+      "i": 3,
+      "id": "collectPartyProfile",
+      "activity": "A1",
+      "label": "采集人数与同行结构",
+      "interaction": "ask_user"
+    },
+    {
+      "i": 4,
+      "id": "collectBudget",
+      "activity": "A1",
+      "label": "采集预算",
+      "interaction": "ask_user"
+    },
+    {
+      "i": 5,
+      "id": "collectPreferences",
+      "activity": "A1",
+      "label": "采集兴趣偏好标签",
+      "interaction": "ask_user"
+    },
+    {
+      "i": 6,
+      "id": "collectOrigin",
+      "activity": "A1",
+      "label": "采集出发地",
+      "interaction": "ask_user"
+    },
+    {
+      "i": 7,
+      "id": "collectConstraints",
+      "activity": "A1",
+      "label": "采集约束与忌讳",
+      "interaction": "ask_user"
+    },
+    {
+      "i": 8,
+      "id": "queryCandidateAttractions",
+      "activity": "A2",
+      "label": "查询候选景点",
+      "interaction": "query_database"
+    },
+    {
+      "i": 9,
+      "id": "queryCandidateHotels",
+      "activity": "A2",
+      "label": "查询候选酒店",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 10,
+      "id": "queryCandidateRestaurants",
+      "activity": "A2",
+      "label": "查询候选餐厅",
+      "interaction": "query_database"
+    },
+    {
+      "i": 11,
+      "id": "queryCandidatePerformances",
+      "activity": "A2",
+      "label": "查询候选演出",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 12,
+      "id": "queryIntercityTransport",
+      "activity": "A2",
+      "label": "查询城际交通",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 13,
+      "id": "queryWeather",
+      "activity": "A2",
+      "label": "查询目的地天气",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 14,
+      "id": "queryOpeningHours",
+      "activity": "A2",
+      "label": "查询开放时间",
+      "interaction": "query_database"
+    },
+    {
+      "i": 15,
+      "id": "queryReservationRule",
+      "activity": "A2",
+      "label": "查询预约规则",
+      "interaction": "query_database"
+    },
+    {
+      "i": 16,
+      "id": "createItineraryDraft",
+      "activity": "A3",
+      "label": "创建行程草稿",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 17,
+      "id": "allocateNodesToDays",
+      "activity": "A3",
+      "label": "按天分配节点",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 18,
+      "id": "orderNodesByGeo",
+      "activity": "A3",
+      "label": "按地理动线排序",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 19,
+      "id": "queryTransferTime",
+      "activity": "A3",
+      "label": "查询两地交通耗时",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 20,
+      "id": "insertTransferSegment",
+      "activity": "A3",
+      "label": "插入交通段",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 21,
+      "id": "insertDiningNode",
+      "activity": "A3",
+      "label": "插入餐饮节点",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 22,
+      "id": "assignAccommodation",
+      "activity": "A3",
+      "label": "分配每日住宿",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 23,
+      "id": "calcOptimalRoute",
+      "activity": "A4",
+      "label": "计算最优路线",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 24,
+      "id": "checkTimeWindowConflict",
+      "activity": "A4",
+      "label": "时间窗冲突检测",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 25,
+      "id": "checkReservationFeasibility",
+      "activity": "A4",
+      "label": "预约可行性检测",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 26,
+      "id": "checkBudgetOverrun",
+      "activity": "A4",
+      "label": "预算超支检测",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 27,
+      "id": "generateFallback",
+      "activity": "A4",
+      "label": "生成失败备选",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 28,
+      "id": "rebalanceItinerary",
+      "activity": "A4",
+      "label": "重新平衡行程",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 29,
+      "id": "addNode",
+      "activity": "A5",
+      "label": "增加节点",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 30,
+      "id": "removeNode",
+      "activity": "A5",
+      "label": "删除节点",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 31,
+      "id": "replaceNode",
+      "activity": "A5",
+      "label": "替换节点",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 32,
+      "id": "reorderNode",
+      "activity": "A5",
+      "label": "调整节点顺序",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 33,
+      "id": "lockNode",
+      "activity": "A5",
+      "label": "锁定节点",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 34,
+      "id": "confirmItinerary",
+      "activity": "A5",
+      "label": "确认行程",
+      "interaction": "ask_user"
+    },
+    {
+      "i": 35,
+      "id": "estimateTotalCost",
+      "activity": "A6",
+      "label": "预估总费用",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 36,
+      "id": "generateItinerarySheet",
+      "activity": "A6",
+      "label": "生成行程单",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 37,
+      "id": "saveItinerary",
+      "activity": "A6",
+      "label": "保存行程",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 38,
+      "id": "saveAsTemplate",
+      "activity": "A6",
+      "label": "保存为模板",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 39,
+      "id": "shareItinerary",
+      "activity": "A6",
+      "label": "分享行程",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 40,
+      "id": "exportItinerary",
+      "activity": "A6",
+      "label": "导出行程",
+      "interaction": "system_generate"
+    },
+    {
+      "i": 41,
+      "id": "convertToBooking",
+      "activity": "A6",
+      "label": "一键转预订",
+      "interaction": "system_generate"
+    }
+  ],
+  "controlFlow": [
+    "1) step = get_current_step()。若 step.done 为真则全流程结束。",
+    "2) 根据 step.interaction 分派：",
+    "   - ask_user：answer = ask_user(step.id, step.question.prompt)；values = 解析(answer)；r = record_answer(step.id, values)；若 r.ok 为假，针对 r.missingRequired 追问并重试 record_answer。",
+    "   - query_database：query_database(step.id)（A2 及检测类；当前阶段先聚焦 ask_user，本类可后续接入）。",
+    "   - system_generate：依据 inspect_step(step.id) 的产物规格生成（后续阶段实现）。",
+    "3) complete_step(step.id)：通过校验则推进游标，回到第 1 步；未通过则停留并说明缺失。",
+    "整个过程 Agent 只能在这套工具内操作，从而完整遵循操作本体。"
+  ],
+  "tools": [
+    {
+      "name": "get_current_step",
+      "description": "返回操作本体中【当前应执行】的节点（首个未完成节点），不推进游标。这是每一轮的起点：Agent 必须先调用它才知道该做什么。",
+      "whenToUse": "每一轮动作开始时；或不确定当前进度时。",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "returns": {
+        "done": "boolean，全部节点完成时为 true",
+        "progress": "{ index, total } 当前第几步 / 共 41 步",
+        "step": "{ id, label, activityId, activityLabel, actionKind, crud, bindsTo, interaction, question?, ioSpec? } —— interaction=ask_user 时带 question（取自 demand_questions.json）；query_database 时带 ioSpec（read_params/read_class/write_class/write_targets，取自 flows）"
+      },
+      "enforces": "顺序：只会返回本体定义的下一个节点，Agent 无法越过或自选。"
+    },
+    {
+      "name": "inspect_step",
+      "description": "查看任意节点的详细规格（只读）：说明、读/写的数据本体类、要问的问题或要查询的参数与数据源、所属活动。用于在执行前充分理解节点。",
+      "whenToUse": "执行某节点前需要更多上下文，或向用户解释当前在做什么时。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "stepId": {
+            "type": "string",
+            "description": "节点 id，如 collectDestination"
+          }
+        },
+        "required": [
+          "stepId"
+        ],
+        "additionalProperties": false
+      },
+      "returns": "节点完整规格；不修改任何状态。"
+    },
+    {
+      "name": "ask_user",
+      "description": "向用户提出本体规定的问题并取回用户的自由文本回答。仅用于 interaction=ask_user 的节点。Agent 可润色措辞，但不得改变问题语义。",
+      "whenToUse": "当前节点为 ask_user 采集类时。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "stepId": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string",
+            "description": "实际呈现给用户的问题文本（可在 demand_questions 原文基础上润色）"
+          }
+        },
+        "required": [
+          "stepId",
+          "question"
+        ],
+        "additionalProperties": false
+      },
+      "returns": "{ answer: string } 用户的原始回答文本。"
+    },
+    {
+      "name": "record_answer",
+      "description": "把用户回答解析出的结构化字段，按节点的 writeTarget 写入临时数据库（agent/temp_db.json）：更新 req_001 的字段、创建/追加 Region/Traveler/Constraint 实例等。会做必填与类型校验。",
+      "whenToUse": "拿到 ask_user 的回答并解析为结构化 values 后。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "stepId": {
+            "type": "string"
+          },
+          "values": {
+            "type": "object",
+            "description": "符合该问题 fields/itemSchema 的结构化数据，如 {\"adults\":2,\"children\":1}"
+          }
+        },
+        "required": [
+          "stepId",
+          "values"
+        ],
+        "additionalProperties": false
+      },
+      "returns": {
+        "ok": "boolean，必填字段齐全且校验通过",
+        "written": "本次写入/更新的临时库节点引用",
+        "missingRequired": "仍缺失的必填字段（ok=false 时据此追问）",
+        "errors": "类型/取值错误列表"
+      },
+      "sideEffects": "写入 agent/temp_db.json；满足时置 collected[questionId]=true。",
+      "enforces": "结构：只能按 writeTarget 写入预定义结构，不能新增任意字段。"
+    },
+    {
+      "name": "query_database",
+      "description": "执行 DataQuery 节点的读写闭环：从临时库取 read_params → 经数据本体把 read_class 解析为资源相关数据库表 → 按参数筛选 → 把结果写回临时库。仅用于 A2 中 4 个静态数据查询节点（景点、餐厅、开放时间、预约规则）。",
+      "whenToUse": "当前节点为 query_database 时（仅 A2 的 4 个 DataQuery 动作）。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "stepId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "stepId"
+        ],
+        "additionalProperties": false
+      },
+      "returns": "{ candidates: [...], written: [临时库节点 id] }",
+      "status": "本阶段聚焦 A1 提问；该工具需接入全部数据库（data/travel_database.db 或其 JSON 导出）后实现。"
+    },
+    {
+      "name": "complete_step",
+      "description": "校验当前节点的必填产物是否已写入临时库；通过则标记完成并把游标推进到下一节点，返回新的当前节点。可选节点即使未作答也可放行。",
+      "whenToUse": "完成一个节点的提问/查询/生成之后。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "stepId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "stepId"
+        ],
+        "additionalProperties": false
+      },
+      "returns": {
+        "ok": "boolean",
+        "advanced": "boolean",
+        "reason": "未放行时的原因",
+        "next": "推进后的 get_current_step 结果"
+      },
+      "enforces": "推进：必填未满足不得推进，确保不带病前进。"
+    },
+    {
+      "name": "read_temp_db",
+      "description": "读取当前临时数据库内容（只读），用于了解已采集到的信息、为提问/生成提供上下文。",
+      "whenToUse": "需要回顾已收集状态，或在生成/查询前取已有参数时。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "string",
+            "description": "可选：限定返回某类节点，如 RequirementSpec / Constraint；缺省返回全部"
+          }
+        },
+        "additionalProperties": false
+      },
+      "returns": "临时库快照（nodes/links/collected）。"
+    }
+  ],
+  "notes": [
+    "A5 交互调整（addNode 等）本质是用户触发的编辑，运行期通常由用户指令进入，而非默认前向游标自动执行；后续可加一个 request_revision 工具走 A5→A4 回环。",
+    "system_generate 与 query_database 两类工具在本阶段先给出契约（spec），实现可在 A1 提问闭环打通后逐步补齐。",
+    "工具集刻意最小化 Agent 的自由度：能问什么、按什么序、写到哪，均由本体与本工具集约束 —— 这正是“完全遵循操作本体”的含义。"
+  ]
+}

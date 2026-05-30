@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>行程定制 Agent · 操作本体 × 数据本体</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<style>
+:root{
+  --bg:#f3f6fb;--panel:#fff;--line:#e2e8f0;--text:#0f172a;--muted:#64748b;
+  --teal:#0f766e;--blue:#2563eb;--shadow:0 12px 34px rgba(15,23,42,.08);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text)}
+
+.app{height:100vh;display:grid;grid-template-columns:minmax(360px,40%) minmax(0,1fr);gap:14px;padding:14px;overflow:hidden}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+
+/* ── left: chat ───────────────────────────────────────────────────────── */
+.chat{padding:14px}
+.chat-header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.chat-header h1{font-size:16px;color:var(--teal)}
+.chat-header .sub{font-size:11.5px;color:var(--muted);margin-top:2px}
+.llm-status{font-size:11px;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:999px;padding:4px 10px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.llm-status.err{color:#b91c1c;background:#fef2f2;border-color:#fecaca}
+
+.messages{flex:1;min-height:0;overflow:auto;margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg,#f8fafc,#eef4ff)}
+.msg{max-width:88%;margin:9px 0;padding:11px 13px;border-radius:14px;font-size:13px;line-height:1.6;box-shadow:0 4px 14px rgba(15,23,42,.05)}
+.msg h2{font-size:15px;margin:0 0 6px}.msg p{margin:0 0 8px}.msg p:last-child{margin-bottom:0}
+.msg ul{margin:6px 0 8px 18px}.msg code{background:#0f172a0d;padding:1px 5px;border-radius:4px;font-size:12px}
+.msg.user{margin-left:auto;background:var(--blue);color:#fff;border-bottom-right-radius:5px}
+.msg.assistant{background:#fff;border:1px solid #bfdbfe;border-bottom-left-radius:5px}
+.msg.error{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}
+.msg.tool{background:#ecfdf5;border:1px solid #bbf7d0;color:#14532d;font-size:12px}
+
+.composer{border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:0 6px 18px rgba(15,23,42,.05)}
+.composer textarea{width:100%;min-height:64px;border:0;background:#f8fafc;border-radius:10px;padding:10px;font:inherit;font-size:13px;line-height:1.5;resize:vertical;outline:none}
+.composer .row{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+button{border:0;border-radius:10px;padding:8px 14px;font-weight:700;font-size:13px;cursor:pointer;background:var(--blue);color:#fff}
+button.ghost{background:#f1f5f9;color:#334155}
+button:disabled{opacity:.5;cursor:not-allowed}
+
+/* ── right: views ─────────────────────────────────────────────────────── */
+.views{padding:14px;gap:0}
+.tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.tab{padding:7px 16px;border:2px solid var(--teal);border-radius:20px;background:#fff;color:var(--teal);font-size:13px;font-weight:700;cursor:pointer}
+.tab.active{background:var(--teal);color:#fff}
+.tab:not(.active):hover{background:#f0fdf4}
+.views h2{font-size:14px;color:var(--teal);margin-right:auto}
+.tab-link{margin-left:auto;padding:6px 14px;background:#312e81;color:#c7d2fe;border-radius:8px;font-size:12.5px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.tab-link:hover{background:#3730a3;color:#e0e7ff}
+
+.view-body{flex:1;min-height:0;position:relative;margin-top:12px}
+.pane{position:absolute;inset:0;display:none}
+.pane.active{display:block}
+.pane svg{width:100%;height:100%;display:block;background:#f8fafc;border-radius:12px}
+
+/* dynamic animation: flowing directional edges */
+.flow-edge{animation:dashflow 1s linear infinite}
+@keyframes dashflow{to{stroke-dashoffset:-16}}
+
+.legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:10px;min-height:18px}
+.legend-item{display:flex;align-items:center;gap:5px;font-size:11.5px;color:#374151}
+.legend-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+
+.graph-tooltip{position:fixed;background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:9px 11px;box-shadow:0 6px 18px rgba(0,0,0,.14);pointer-events:none;z-index:999;max-width:260px;font-size:12px;line-height:1.5}
+
+.progress{display:flex;align-items:center;gap:8px;padding:8px 14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;margin-top:8px;font-size:12px;color:var(--muted)}
+.progress-bar{flex:1;height:6px;background:#e2e8f0;border-radius:3px;overflow:hidden}
+.progress-fill{height:100%;background:var(--teal);border-radius:3px;transition:width .4s ease}
+.progress-text{white-space:nowrap;min-width:140px;text-align:right;font-weight:600}
+.progress-mode{font-size:10px;background:#dbeafe;color:#1d4ed8;padding:2px 6px;border-radius:4px;font-weight:600}
+
+@media (max-width:980px){.app{grid-template-columns:1fr;grid-template-rows:minmax(320px,46vh) 1fr;overflow:auto;height:auto;min-height:100vh}}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ════════════ LEFT: AGENT CHAT ════════════ -->
+  <section class="card chat">
+    <div class="chat-header">
+      <div>
+        <h1>🗺️ 行程定制 Agent</h1>
+        <div class="sub">三层知识图谱增强 · LLM 由 agent_config.py 配置</div>
+      </div>
+      <div id="llmStatus" class="llm-status">LLM: 连接中…</div>
+    </div>
+
+
+    <div class="messages" id="messages"></div>
+
+    <div class="composer">
+      <textarea id="taskInput" placeholder="描述你的出行需求，或问关于本体 / 业务流程的问题…（Enter 发送，Shift+Enter 换行）"></textarea>
+      <div class="row">
+        <button id="clearBtn" class="ghost">清空会话</button>
+        <button id="sendBtn">发送</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════════ RIGHT: ONTOLOGY VIEWS ════════════ -->
+  <section class="card views">
+    <div class="tabs">
+      <h2>🕸️ 本体可视化</h2>
+      <button class="tab active" data-tab="operation">操作本体</button>
+      <button class="tab" data-tab="ontology">数据本体</button>
+      <a class="tab-link" href="/trip_planner_unified.html" target="_blank" rel="noopener">↗ 统一视图（操作 × 本体 × 数据库）</a>
+    </div>
+
+    <div class="view-body">
+      <div class="pane active" id="pane-operation"><svg></svg></div>
+      <div class="pane" id="pane-ontology"><svg></svg></div>
+    </div>
+
+    <div class="legend" id="legend"></div>
+  </section>
+</div>
+
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+
+/* ════════════════════════════════════════════════════════════════════════
+ * 1. SHARED STATE + DATA LOADING
+ * ════════════════════════════════════════════════════════════════════════ */
+const DATASETS = { operation: null, ontology: null, unified: null };
+const RENDERED = { operation: false, ontology: false };
+const sims = { operation: null, ontology: null };   // active force simulations
+let activeTab = "operation";
+let LLM_MODEL = "?";
+
+async function boot() {
+  initChat();
+  initTabs();
+  await loadConfig();
+  await loadData();
+  await loadTools();
+  renderActive();
+  initAgent();
+  window.addEventListener("resize", debounce(() => {
+    RENDERED.operation = RENDERED.ontology = false;
+    renderActive();
+  }, 200));
+}
+
+async function loadConfig() {
+  try {
+    const r = await fetch("/config");
+    const j = await r.json();
+    LLM_MODEL = j.model || "?";
+    setLLMStatus("LLM: " + LLM_MODEL + " · 就绪");
+  } catch (_) {
+    setLLMStatus("LLM: 未连接（请用 python trip_planner_server.py 启动）", true);
+  }
+}
+
+async function loadData() {
+  // unified is loaded too so the future agent can reason over it, even though
+  // its visualization now lives on the separate trip_planner_unified.html page.
+  const files = {
+    operation: "/data/operation_ontology.json",
+    ontology: "/data/data_ontology.json",
+    unified: "/data/unified_view.json",
+  };
+  await Promise.all(Object.entries(files).map(async ([k, url]) => {
+    try { DATASETS[k] = await (await fetch(url)).json(); }
+    catch (e) { console.error("load failed", url, e); }
+  }));
+}
+
+// Pull the external-tool manifest the server exposes from tools.py: the OpenAI
+// function schemas (handed to the model) and a slug→中文名 map (for display).
+async function loadTools() {
+  try {
+    const [cat, sch] = await Promise.all([
+      fetch("/api/tools").then(r => r.json()),
+      fetch("/api/tools/schemas").then(r => r.json()),
+    ]);
+    (cat.tools || []).forEach(t => { TOOL_INDEX[t.slug] = t.name; });
+    TOOL_SCHEMAS = sch.tools || [];
+  } catch (e) {
+    console.warn("tool manifest load failed", e);
+    TOOL_SCHEMAS = [];
+  }
+}
+
+function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+function escapeHtml(s) { return String(s == null ? "" : s).replace(/[&<>'"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[c])); }
+
+/* ════════════════════════════════════════════════════════════════════════
+ * 2. LLM TRANSPORT  (proxied to agent_config.py's endpoint by the server)
+ * ════════════════════════════════════════════════════════════════════════ */
+function setLLMStatus(text, isError) {
+  const box = el("llmStatus");
+  box.textContent = text;
+  box.classList.toggle("err", !!isError);
+}
+
+// The chat loop runs non-streaming (see chatOnce, §4) so tool_calls arrive
+// whole; the transport below is just status + the proxied /v1/chat/completions.
+
+/* ════════════════════════════════════════════════════════════════════════
+ * 3. CHAT UI
+ * ════════════════════════════════════════════════════════════════════════ */
+let history = [];        // [{role, content}]
+let running = false;
+let TOOL_SCHEMAS = [];   // OpenAI function defs passed to the model
+const TOOL_INDEX = {};   // slug -> 中文工具名 (for display)
+
+// The deterministic orchestrator is gone; the LLM now drives the conversation
+// directly, guided by the trip-demand-router skill below. The skill teaches it
+// to route each request to the MINIMAL set of ontology actions instead of
+// always running the full 41-step pipeline.
+const SYSTEM_PROMPT = [
+  "你是一个专业的「行程定制」助手，背后由操作本体（Process / Activity / Action）与",
+  "数据本体支撑。操作本体共 41 个原子动作，分布在六大活动：",
+  "A1 需求采集(目的地/日期/人数/预算/偏好/出发地/约束)、A2 资源检索(景点/酒店/餐厅/演出/城际交通/天气/开放时间/预约规则)、",
+  "A3 行程编排(草稿/按天分配/动线排序/交通耗时/插交通段/插餐饮/分配住宿)、A4 校验与优化(最优路线/时间窗冲突/预约可行性/预算超支/备选/重平衡)、",
+  "A5 交互调整(增/删/换/调序/锁定/确认)、A6 确认与输出(估总价/行程单/保存/存模板/分享/导出/转预订)。",
+  "",
+  "【核心原则：按需路由，不要每次都跑完整流程】用户不一定要规划整趟旅行。先识别意图，再决定执行最小动作组合：",
+  "· 完整规划 → 走完整流程 A1→A2→A3→A4→(A5按需)→A6。",
+  "· 查景点 → 只需(目的地)→候选景点(可附开放时间/预约规则)。",
+  "· 找餐厅/酒店/演出/天气/交通 → 只需对应的单个 A2 查询(酒店/演出/天气/交通还需日期，交通还需出发地)。",
+  "· 查开放时间/预约规则 → 只查这一两项。",
+  "· 估算费用 → 估总价(+预算超支检测)。",
+  "· 调整已有行程 → 对应 A5 动作 + 回到 A4 重新校验(时间窗/最优路线)。",
+  "· 校验/优化已有行程 → A4 全套检测。",
+  "· 仅编排已选资源 → A3 全套 + A4 校验。",
+  "· 导出/分享/保存 → 生成行程单 + 对应输出动作。",
+  "· 一键预订 → 确认行程 + 估总价 + 转预订。",
+  "",
+  "【取最小前置】某个动作需要哪些参数(如查天气需目的地+日期)，就只问还缺的那几项；能从用户消息里直接解析出来的(如「下周去成都」)就别再追问。",
+  "【兜底】若需求不在上述目录，抽出意图内核(动词+宾语)，匹配语义最接近的单个动作执行；与行程无关的请求如实说明本助手范围。",
+  "",
+  "【工具调用】你已接入一组外部工具(API/MCP)，每个函数的描述以 [中文工具名] 开头，与操作本体里各动作声明的 tools 一一对应。",
+  "当某动作需要外部真实数据时——查天气/景点/酒店/餐厅/演出/城际交通/路线耗时/周边/预约/价格，或生成行程单/保存/分享/导出/预订——直接调用对应函数取数，再依据返回结果作答，不要编造这些工具能提供的数据。可一次调用多个函数，也可分多轮调用。",
+  "请始终用中文、友好且专业地回答，必要时简要说明你将执行哪些动作。",
+].join("\n");
+
+function initChat() {
+  el("sendBtn").onclick = send;
+  el("clearBtn").onclick = clearChat;
+  el("taskInput").addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+  });
+}
+
+function renderMarkdown(text) {
+  const inline = s => escapeHtml(s)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  const out = []; let inList = false;
+  const closeList = () => { if (inList) { out.push("</ul>"); inList = false; } };
+  String(text || "").split(/\r?\n/).forEach(line => {
+    if (/^#{1,2}\s+/.test(line)) { closeList(); out.push("<h2>" + inline(line.replace(/^#{1,2}\s+/, "")) + "</h2>"); return; }
+    if (/^[-*]\s+/.test(line)) { if (!inList) { out.push("<ul>"); inList = true; } out.push("<li>" + inline(line.replace(/^[-*]\s+/, "")) + "</li>"); return; }
+    closeList();
+    out.push(line.trim() ? "<p>" + inline(line) + "</p>" : "<br>");
+  });
+  closeList();
+  return out.join("");
+}
+
+function appendMessage(role, content) {
+  const div = document.createElement("div");
+  div.className = "msg " + (["user", "assistant", "error", "tool"].includes(role) ? role : "tool");
+  div.innerHTML = renderMarkdown(content);
+  el("messages").appendChild(div);
+  el("messages").scrollTop = el("messages").scrollHeight;
+  return div;
+}
+
+
+function clearChat() {
+  history = [];
+  el("messages").innerHTML = "";
+  initAgent();
+}
+
+async function send() {
+  if (running) return;
+  const input = el("taskInput");
+  const userText = input.value.trim();
+  if (!userText) return;
+  input.value = "";
+  appendMessage("user", userText);
+  running = true;
+  el("sendBtn").disabled = true;
+  try {
+    await runAgentTurn(userText);
+  } catch (e) {
+    appendMessage("error", e.message || String(e));
+    setLLMStatus("LLM: 错误 · " + (e.message || e), true);
+  } finally {
+    running = false;
+    el("sendBtn").disabled = false;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+ * 4. AGENT WORK LOGIC — skill-guided LLM chat (direct, no orchestrator)
+ *    The trip-demand-router skill (baked into SYSTEM_PROMPT) decides which
+ *    ontology actions a request needs; the LLM drives the conversation.
+ * ════════════════════════════════════════════════════════════════════════ */
+function initAgent() {
+  appendMessage("assistant",
+    "你好！我是**行程定制助手**。你可以让我规划一整趟旅行，也可以只问一件小事——" +
+    "比如「下周去成都有什么好玩的」「帮我找家火锅店」「那几天天气怎么样」。\n" +
+    "我会按需执行：简单需求只跑一两个动作，完整规划才走全流程。\n" +
+    "右侧可浏览**操作本体**与**数据本体**，右上角可打开独立的**统一视图**页面。");
+}
+
+// One non-streaming round-trip; returns the full assistant message object so we
+// can inspect message.tool_calls. Tools are advertised only when available.
+async function chatOnce(messages) {
+  const payload = { messages, stream: false };
+  if (TOOL_SCHEMAS.length) { payload.tools = TOOL_SCHEMAS; payload.tool_choice = "auto"; }
+  const res = await fetch("/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const raw = await res.text().catch(() => "");
+    throw new Error("LLM HTTP " + res.status + (raw ? ": " + raw.slice(0, 300) : ""));
+  }
+  const data = await res.json();
+  const msg = data && data.choices && data.choices[0] && data.choices[0].message;
+  if (!msg) throw new Error("LLM 返回为空");
+  return msg;
+}
+
+// Execute one tool_call against the server (which runs tools.py).
+async function execToolCall(tc) {
+  let args = {};
+  try { args = JSON.parse(tc.function.arguments || "{}"); } catch (_) {}
+  const res = await fetch("/api/tool/call", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ slug: tc.function.name, arguments: args }),
+  });
+  return res.json();
+}
+
+function toolLabel(slug) { return TOOL_INDEX[slug] || slug; }
+
+function summarizeTool(r) {
+  if (!r || r.ok === false) return "❌ " + ((r && r.error) || "失败");
+  const d = r.data;
+  if (Array.isArray(d)) return "返回 " + d.length + " 条";
+  if (d && typeof d === "object") {
+    for (const k of Object.keys(d)) if (Array.isArray(d[k])) return k + " " + d[k].length + " 条";
+    return Object.keys(d).slice(0, 4).join("、") || "完成";
+  }
+  return "完成";
+}
+
+// Agentic loop: model → (tool_calls → run tools → feed results back)* → answer.
+async function runAgentTurn(userText) {
+  setLLMStatus("LLM: 思考中 · " + LLM_MODEL);
+  history.push({ role: "user", content: userText });
+  const messages = [{ role: "system", content: SYSTEM_PROMPT }, ...history];
+  try {
+    for (let round = 0; round < 6; round++) {
+      const msg = await chatOnce(messages);
+      const calls = msg.tool_calls || [];
+      if (calls.length) {
+        messages.push(msg);                       // assistant turn carrying the tool_calls
+        setLLMStatus("LLM: 调用工具 · " + calls.length + " 个");
+        for (const tc of calls) {
+          const note = appendMessage("tool", "🔧 调用 `" + toolLabel(tc.function.name) + "` …");
+          let result;
+          try { result = await execToolCall(tc); }
+          catch (e) { result = { ok: false, error: String(e) }; }
+          note.innerHTML = renderMarkdown("🔧 `" + toolLabel(tc.function.name) + "` → " + summarizeTool(result));
+          el("messages").scrollTop = el("messages").scrollHeight;
+          messages.push({ role: "tool", tool_call_id: tc.id,
+                          content: JSON.stringify(result).slice(0, 4000) });
+        }
+        continue;                                 // let the model use the results
+      }
+      const text = msg.content || "";
+      appendMessage("assistant", text);
+      history.push({ role: "assistant", content: text });
+      setLLMStatus("LLM: " + LLM_MODEL + " · 就绪");
+      return;
+    }
+    appendMessage("assistant", "（工具调用轮次过多，已停止本轮。）");
+    setLLMStatus("LLM: " + LLM_MODEL + " · 就绪");
+  } catch (e) {
+    history.pop();   // drop the failed user turn, keep history consistent
+    throw e;
+  }
+}
+
+window.TPData = DATASETS;
+window.TPView = {
+  switchTab,
+  highlight(tab, ids) {
+    if (!["operation", "ontology"].includes(tab)) return;
+    switchTab(tab);
+    const set = new Set(ids || []);
+    const ref = tab === "operation" ? window._opNodes : window._ontoNodes;
+    if (!ref) return;
+    ref.selectAll("circle")
+      .style("opacity", d => set.has(d.id) ? 1 : 0.2)
+      .attr("stroke", d => set.has(d.id) ? "#fbbf24" : "#fff")
+      .attr("stroke-width", d => set.has(d.id) ? 4 : 2);
+    setTimeout(() => ref.selectAll("circle").style("opacity", 1).attr("stroke", "#fff").attr("stroke-width", 2), 6000);
+  },
+};
+
+/* ════════════════════════════════════════════════════════════════════════
+ * 5. RIGHT PANEL — TABS + SIMULATION LIFECYCLE
+ * ════════════════════════════════════════════════════════════════════════ */
+function initTabs() {
+  document.querySelectorAll(".tab").forEach(btn => { btn.onclick = () => switchTab(btn.dataset.tab); });
+}
+
+function switchTab(tab) {
+  if (!["operation", "ontology"].includes(tab)) return;
+  activeTab = tab;
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("active", p.id === "pane-" + tab));
+  renderActive();
+  manageSims();
+}
+
+function renderActive() {
+  const tab = activeTab;
+  if (!DATASETS[tab]) return;
+  if (!RENDERED[tab]) {
+    if (tab === "operation") renderOperation(DATASETS.operation);
+    else renderOntology(DATASETS.ontology);
+    RENDERED[tab] = true;
+  }
+  manageSims();
+}
+
+// Keep the visible graph "alive" and pause the hidden one to save CPU.
+function manageSims() {
+  for (const k of ["operation", "ontology"]) {
+    const s = sims[k];
+    if (!s) continue;
+    if (k === activeTab) s.alphaTarget(0.05).restart();
+    else { s.alphaTarget(0); s.stop(); }
+  }
+}
+
+// Custom force: gentle perpetual drift so the layout never freezes into a
+// static picture. Anchored nodes (strong forceX/forceY) barely move; leaf
+// nodes float softly — the "dynamic animation effect".
+function driftForce(strength) {
+  let nodes = [];
+  function force() {
+    const t = performance.now() / 1000;
+    for (let i = 0; i < nodes.length; i++) {
+      const d = nodes[i];
+      if (d.fx != null || d.fy != null) continue;
+      d.vx += Math.sin(t * 0.8 + i * 1.7) * strength;
+      d.vy += Math.cos(t * 0.7 + i * 2.3) * strength;
+    }
+  }
+  force.initialize = n => { nodes = n; };
+  return force;
+}
+
+/* ── shared D3 helpers ──────────────────────────────────────────────────── */
+function makeSVG(pane) {
+  const W = pane.clientWidth, H = pane.clientHeight;
+  const svg = d3.select(pane.querySelector("svg")).attr("width", W).attr("height", H);
+  svg.selectAll("*").remove();
+  const g = svg.append("g");
+  svg.call(d3.zoom().scaleExtent([0.1, 5]).on("zoom", ev => g.attr("transform", ev.transform)));
+  return { svg, g, W, H };
+}
+function arrowDef(svg, id, color) {
+  svg.append("defs").append("marker").attr("id", id).attr("viewBox", "0 -4 10 8")
+    .attr("refX", 18).attr("refY", 0).attr("markerWidth", 6).attr("markerHeight", 6).attr("orient", "auto")
+    .append("path").attr("d", "M0,-4L10,0L0,4").attr("fill", color);
+}
+function drag(sim) {
+  return d3.drag()
+    .on("start", (ev, d) => { if (!ev.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+    .on("drag", (ev, d) => { d.fx = ev.x; d.fy = ev.y; })
+    .on("end", (ev, d) => { if (!ev.active) sim.alphaTarget(0.05); d.fx = null; d.fy = null; });
+}
+function gtip(ev, html) {
+  d3.selectAll(".graph-tooltip").remove();
+  d3.select("body").append("div").attr("class", "graph-tooltip").html(html)
+    .style("left", (ev.clientX + 12) + "px").style("top", (ev.clientY - 10) + "px");
+}
+function ghide() { d3.selectAll(".graph-tooltip").remove(); }
+function makeLegend(items) {
+  el("legend").innerHTML = items.map(it =>
+    `<div class="legend-item"><div class="legend-dot" style="background:${it.color}"></div>${escapeHtml(it.label)}</div>`).join("");
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+ * 6. VIEW — 操作本体 (operation map, animated)
+ * ════════════════════════════════════════════════════════════════════════ */
+const ACTION_KIND_COLORS = { Execution: "#059669", DataQuery: "#0284c7" };
+const LEVEL_COLORS = { Process: "#dc2626", Activity: "#0f766e" };
+
+function renderOperation(data) {
+  if (sims.operation) sims.operation.stop();
+  const pane = el("pane-operation");
+  const { svg, g, W, H } = makeSVG(pane);
+  arrowDef(svg, "arrow-flow", "#0f766e");
+
+  const nodes = data.nodes.map(d => ({ ...d }));
+  const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+  const order = ["A1", "A2", "A3", "A4", "A5", "A6"];
+  nodes.forEach(n => {
+    if (n.level === "Process") { n._fx = W / 2; n._fy = H * 0.08; }
+    if (n.level === "Activity") {
+      const i = order.indexOf(n.id);
+      n._fx = (i < 0 ? 0 : i) / (order.length - 1) * W * 0.85 + W * 0.075;
+      n._fy = H * 0.32;
+    }
+  });
+  nodes.forEach(n => {
+    if (n.level === "Action") {
+      for (const e of data.edges) if (e.rel === "contains" && e.target === n.id) {
+        const p = byId[e.source]; if (p) { n._parentX = p._fx; n._parentY = p._fy; } break;
+      }
+    }
+  });
+
+  const visEdges = data.edges.filter(e => e.rel === "flowsTo" || e.rel === "contains");
+  const links = visEdges.map(e => ({ ...e, source: byId[e.source], target: byId[e.target] }))
+    .filter(l => l.source && l.target);
+
+  const rOf = d => d.level === "Process" ? 16 : d.level === "Activity" ? 14 : 7;
+
+  const sim = d3.forceSimulation(nodes)
+    .alphaDecay(0.015).velocityDecay(0.62)
+    .force("link", d3.forceLink(links).id(d => d.id).distance(d => d.rel === "flowsTo" ? 160 : 55))
+    .force("charge", d3.forceManyBody().strength(d => d.level === "Action" ? -80 : -250))
+    .force("center", d3.forceCenter(W / 2, H / 2))
+    .force("x", d3.forceX(d => d._fx || (d._parentX || W / 2)).strength(d => d.level === "Action" ? 0.4 : 1))
+    .force("y", d3.forceY(d => d._fy || (d.level === "Action" ? H * 0.65 : H * 0.5)).strength(d => d.level === "Action" ? 0.35 : 1))
+    .force("collision", d3.forceCollide(d => d.level === "Activity" ? 40 : 18))
+    .force("drift", driftForce(0.05));
+  sims.operation = sim;
+
+  const link = g.append("g").selectAll("line").data(links).enter().append("line")
+    .attr("class", d => d.rel === "flowsTo" ? "flow-edge" : null)
+    .attr("stroke", d => d.rel === "flowsTo" ? "#0f766e" : "#cbd5e1")
+    .attr("stroke-width", d => d.rel === "flowsTo" ? 2.5 : 1)
+    .attr("stroke-dasharray", d => d.rel === "flowsTo" ? "6,5" : (d.rel === "contains" ? "3,3" : null))
+    .attr("marker-end", d => d.rel === "flowsTo" ? "url(#arrow-flow)" : null)
+    .attr("opacity", d => d.rel === "contains" ? 0.45 : 0.95);
+
+  const node = g.append("g").selectAll("g").data(nodes).enter().append("g").call(drag(sim))
+    .on("mouseover", (ev, d) => {
+      let h = `<strong>${escapeHtml(d.label)}</strong><br>级别: ${d.level}`;
+      if (d.actionKind) h += `<br>类型: ${d.actionKind} | CRUD: ${d.crud || "—"}`;
+      if (d.bindsTo) h += `<br>绑定: ${escapeHtml(d.bindsTo)}`;
+      gtip(ev, h);
+    }).on("mouseout", ghide);
+
+  node.append("circle")
+    .attr("r", 0)
+    .attr("fill", d => d.level === "Process" ? LEVEL_COLORS.Process : d.level === "Activity" ? LEVEL_COLORS.Activity : (ACTION_KIND_COLORS[d.actionKind] || "#94a3b8"))
+    .attr("stroke", "#fff").attr("stroke-width", 2).style("cursor", "pointer")
+    .transition().duration(700).ease(d3.easeBackOut).attr("r", rOf);
+  node.append("text").text(d => d.label.length > 8 ? d.label.slice(0, 7) + "…" : d.label)
+    .attr("text-anchor", "middle").attr("y", d => rOf(d) + 11)
+    .attr("font-size", d => d.level === "Action" ? "8px" : "9px").attr("fill", "#374151").style("pointer-events", "none");
+
+  sim.on("tick", () => {
+    link.attr("x1", d => d.source.x).attr("y1", d => d.source.y).attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+    node.attr("transform", d => `translate(${d.x},${d.y})`);
+  });
+  window._opNodes = node;
+
+  makeLegend([
+    { color: "#dc2626", label: "Process 流程" },
+    { color: "#0f766e", label: "Activity 活动" },
+    { color: "#059669", label: "Execution 执行操作" },
+    { color: "#0284c7", label: "DataQuery 数据查询" },
+  ]);
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+ * 7. VIEW — 数据本体 (T-Box class tree, animated)
+ * ════════════════════════════════════════════════════════════════════════ */
+const BRANCH_COLORS = { root: "#ef4444", Agent: "#3b82f6", Demand: "#f97316", Resource: "#10b981", Plan: "#8b5cf6" };
+
+function renderOntology(data) {
+  if (sims.ontology) sims.ontology.stop();
+  const pane = el("pane-ontology");
+  const { svg, g, W, H } = makeSVG(pane);
+  arrowDef(svg, "arrow-tbox", "#94a3b8");
+
+  const nodes = data.classes.map(c => ({ id: c.id, name: c.label, branch: c.branch, layer: c.layer, subClassOf: c.subClassOf }));
+  const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+  const links = nodes.filter(n => n.subClassOf && byId[n.subClassOf])
+    .map(n => ({ source: byId[n.subClassOf], target: byId[n.id] }));
+  const props = data.object_properties || [];
+  const rOf = d => d.layer === 0 ? 14 : d.layer === 1 ? 11 : d.layer === 2 ? 9 : 7;
+
+  const sim = d3.forceSimulation(nodes)
+    .alphaDecay(0.015).velocityDecay(0.62)
+    .force("link", d3.forceLink(links).id(d => d.id).distance(70))
+    .force("charge", d3.forceManyBody().strength(-220))
+    .force("center", d3.forceCenter(W / 2, H / 2))
+    .force("y", d3.forceY(d => (d.layer / 3) * H * 0.75 + H * 0.1).strength(0.55))
+    .force("collision", d3.forceCollide(28))
+    .force("drift", driftForce(0.05));
+  sims.ontology = sim;
+
+  const link = g.append("g").selectAll("line").data(links).enter().append("line")
+    .attr("class", "flow-edge")
+    .attr("stroke", "#cbd5e1").attr("stroke-width", 1.6).attr("stroke-dasharray", "5,5")
+    .attr("marker-end", "url(#arrow-tbox)");
+
+  const node = g.append("g").selectAll("g").data(nodes).enter().append("g").call(drag(sim))
+    .on("mouseover", (ev, d) => {
+      const rel = props.filter(p => p.domain === d.id).slice(0, 5).map(p => `${p.label} → ${p.range}`);
+      let h = `<strong>${escapeHtml(d.name)}</strong><br>分支: ${d.branch} · 层级 ${d.layer}`;
+      if (rel.length) h += `<br><small>关系: ${escapeHtml(rel.join("; "))}</small>`;
+      gtip(ev, h);
+    }).on("mouseout", ghide);
+
+  node.append("circle")
+    .attr("r", 0)
+    .attr("fill", d => BRANCH_COLORS[d.branch] || "#94a3b8")
+    .attr("stroke", "#fff").attr("stroke-width", 2).style("cursor", "pointer")
+    .transition().duration(700).ease(d3.easeBackOut).attr("r", rOf);
+  node.append("text").text(d => d.name)
+    .attr("text-anchor", "middle").attr("y", d => rOf(d) + 12)
+    .attr("font-size", "9px").attr("fill", "#374151").style("pointer-events", "none");
+
+  sim.on("tick", () => {
+    link.attr("x1", d => d.source.x).attr("y1", d => d.source.y).attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+    node.attr("transform", d => `translate(${d.x},${d.y})`);
+  });
+  window._ontoNodes = node;
+
+  makeLegend([
+    { color: "#ef4444", label: "根节点" },
+    { color: "#3b82f6", label: "Agent 主体" },
+    { color: "#f97316", label: "Demand 需求" },
+    { color: "#10b981", label: "Resource 资源" },
+    { color: "#8b5cf6", label: "Plan 计划" },
+  ]);
+}
+
+/* ════════════════════════════════════════════════════════════════════════ */
+boot();
+</script>
+</body>
+</html>

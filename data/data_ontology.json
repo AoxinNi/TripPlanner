@@ -1,0 +1,60 @@
+{
+  "name": "行程定制抽象本体",
+  "type": "ontology_tbox",
+  "description": "从行程定制知识图谱归纳出的抽象本体：类层级 + 逻辑关系(Object Property) + 公理。",
+  "classes": [
+    {"id": "TravelEntity", "label": "旅游实体", "subClassOf": null, "layer": 0, "branch": "root"},
+
+    {"id": "Agent", "label": "主体", "subClassOf": "TravelEntity", "layer": 1, "branch": "Agent"},
+    {"id": "Traveler", "label": "游客", "subClassOf": "Agent", "layer": 2, "branch": "Agent"},
+
+    {"id": "Demand", "label": "需求侧", "subClassOf": "TravelEntity", "layer": 1, "branch": "Demand"},
+    {"id": "RequirementSpec", "label": "需求规格", "subClassOf": "Demand", "layer": 2, "branch": "Demand"},
+    {"id": "PreferenceTag", "label": "偏好标签", "subClassOf": "Demand", "layer": 2, "branch": "Demand"},
+    {"id": "Budget", "label": "预算", "subClassOf": "Demand", "layer": 2, "branch": "Demand"},
+    {"id": "Constraint", "label": "约束", "subClassOf": "Demand", "layer": 2, "branch": "Demand"},
+
+    {"id": "Resource", "label": "资源侧", "subClassOf": "TravelEntity", "layer": 1, "branch": "Resource"},
+    {"id": "Region", "label": "地区", "subClassOf": "Resource", "layer": 2, "branch": "Resource"},
+    {"id": "Place", "label": "地点", "subClassOf": "Resource", "layer": 2, "branch": "Resource"},
+    {"id": "Attraction", "label": "景点", "subClassOf": "Place", "layer": 3, "branch": "Resource"},
+    {"id": "Accommodation", "label": "住宿", "subClassOf": "Place", "layer": 3, "branch": "Resource"},
+    {"id": "Dining", "label": "餐饮", "subClassOf": "Place", "layer": 3, "branch": "Resource"},
+    {"id": "Performance", "label": "演出", "subClassOf": "Place", "layer": 3, "branch": "Resource"},
+    {"id": "TransportRoute", "label": "交通线路", "subClassOf": "Resource", "layer": 2, "branch": "Resource"},
+    {"id": "TemporalRule", "label": "时间规则", "subClassOf": "Resource", "layer": 2, "branch": "Resource"},
+    {"id": "OpeningHours", "label": "开放时间", "subClassOf": "TemporalRule", "layer": 3, "branch": "Resource"},
+    {"id": "ReservationRule", "label": "预约规则", "subClassOf": "TemporalRule", "layer": 3, "branch": "Resource"},
+    {"id": "Weather", "label": "天气", "subClassOf": "Resource", "layer": 2, "branch": "Resource"},
+
+    {"id": "Plan", "label": "计划侧", "subClassOf": "TravelEntity", "layer": 1, "branch": "Plan"},
+    {"id": "Itinerary", "label": "行程", "subClassOf": "Plan", "layer": 2, "branch": "Plan"},
+    {"id": "ItineraryDay", "label": "每日计划", "subClassOf": "Plan", "layer": 2, "branch": "Plan"},
+    {"id": "TripSegment", "label": "行程片段", "subClassOf": "Plan", "layer": 2, "branch": "Plan"},
+    {"id": "VisitSegment", "label": "访问片段", "subClassOf": "TripSegment", "layer": 3, "branch": "Plan"},
+    {"id": "TransferSegment", "label": "交通片段", "subClassOf": "TripSegment", "layer": 3, "branch": "Plan"},
+    {"id": "DiningSegment", "label": "餐饮片段", "subClassOf": "TripSegment", "layer": 3, "branch": "Plan"}
+  ],
+  "object_properties": [
+    {"id": "expresses", "label": "表达需求", "domain": "Traveler", "range": "RequirementSpec", "inverse": "expressedBy", "cardinality": "1-N"},
+    {"id": "generatesPlan", "label": "生成行程", "domain": "RequirementSpec", "range": "Itinerary", "inverse": "generatedFrom", "cardinality": "1-1"},
+    {"id": "ownsPlan", "label": "拥有行程", "domain": "Traveler", "range": "Itinerary", "inverse": "ownedBy", "cardinality": "1-N"},
+    {"id": "hasDay", "label": "含每日计划", "domain": "Itinerary", "range": "ItineraryDay", "inverse": "dayOf", "cardinality": "1-N"},
+    {"id": "hasSegment", "label": "含片段", "domain": "ItineraryDay", "range": "TripSegment", "inverse": "segmentOf", "cardinality": "1-N"},
+    {"id": "visits", "label": "访问", "domain": "VisitSegment", "range": "Place", "inverse": "visitedBy", "cardinality": "N-1"},
+    {"id": "transferBy", "label": "通过交通", "domain": "TransferSegment", "range": "TransportRoute", "inverse": "usedIn", "cardinality": "N-1"},
+    {"id": "nextSegment", "label": "下一片段", "domain": "TripSegment", "range": "TripSegment", "inverse": "prevSegment", "cardinality": "1-1"},
+    {"id": "locatedIn", "label": "位于", "domain": "Place", "range": "Region", "inverse": "contains", "cardinality": "N-1"},
+    {"id": "governedBy", "label": "受规则约束", "domain": "Place", "range": "TemporalRule", "inverse": "governs", "cardinality": "N-1"},
+    {"id": "constrainedBy", "label": "受约束", "domain": "Itinerary", "range": "Constraint", "inverse": "constrains", "cardinality": "N-N"},
+    {"id": "specifies", "label": "指定约束", "domain": "RequirementSpec", "range": "Constraint", "inverse": "specifiedBy", "cardinality": "1-N"}
+  ],
+  "axioms": [
+    {"id": "ax1", "type": "someValuesFrom", "onClass": "Itinerary", "onProperty": "hasDay", "filler": "ItineraryDay", "comment": "每个行程至少有一天"},
+    {"id": "ax2", "type": "someValuesFrom", "onClass": "VisitSegment", "onProperty": "visits", "filler": "Place", "comment": "访问片段必须访问一个地点"},
+    {"id": "ax3", "type": "disjointClasses", "members": ["VisitSegment", "TransferSegment", "DiningSegment"], "comment": "三种片段角色互斥"},
+    {"id": "ax4", "type": "disjointClasses", "members": ["Attraction", "Accommodation", "Dining", "Performance"], "comment": "四类地点功能互斥"},
+    {"id": "ax5", "type": "allValuesFrom", "onClass": "TransferSegment", "onProperty": "transferBy", "filler": "TransportRoute", "comment": "交通片段只能用交通线路"},
+    {"id": "ax6", "type": "equivalentClass", "onClass": "ReservationRequiredVisit", "onProperty": "visits", "filler": "Place[governedBy.reserve=true]", "comment": "需预约地点的访问片段（派生业务规则）"}
+  ]
+}

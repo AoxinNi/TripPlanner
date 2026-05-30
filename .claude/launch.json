@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "trip-planner-agent",
+      "runtimeExecutable": "/Users/nelson/Library/CloudStorage/OneDrive-Personal/HIAS_Work_2025/恒生/TripPlanner/.venv/bin/python3",
+      "runtimeArgs": ["/Users/nelson/Library/CloudStorage/OneDrive-Personal/HIAS_Work_2025/恒生/TripPlanner/trip_planner_server.py"],
+      "port": 8800
+    }
+  ]
+}

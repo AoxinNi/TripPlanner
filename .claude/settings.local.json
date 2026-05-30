@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(awk '{ print NR\": \"length\\($0\\) }' customer_investment_agent_flow_tree.html)",
+      "Bash(sort -t: -k2 -n -r)",
+      "mcp__Claude_Preview__preview_start",
+      "Bash(python3 -c ' *)",
+      "Bash(python3 tools.py)",
+      "Bash(python3 -c \"import ast; ast.parse\\(open\\('trip_planner_server.py'\\).read\\(\\)\\); print\\('server parses ✓'\\)\")",
+      "Bash(TRIP_PLANNER_PORT=8811 .venv/bin/python3 trip_planner_server.py)",
+      "Bash(curl -s localhost:8811/api/tools)",
+      "Bash(python3 -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\('count',len\\(d['tools']\\)\\); print\\(json.dumps\\(d['tools'][:2],ensure_ascii=False\\)\\)\")",
+      "Bash(curl -s localhost:8811/api/tools/schemas)",
+      "Bash(python3 -c \"import sys,json; print\\(len\\(json.load\\(sys.stdin\\)['tools']\\)\\)\")",
+      "Bash(curl -s -X POST localhost:8811/api/tool/call -H 'Content-Type: application/json' -d '{\"slug\":\"qweather\",\"arguments\":{\"city\":\"成都\",\"start\":\"2026-06-01\",\"days\":2}}')",
+      "Bash(python3 -c \"import sys,json; print\\(json.dumps\\(json.load\\(sys.stdin\\),ensure_ascii=False\\)\\)\")",
+      "Bash(curl -s -X POST localhost:8811/api/tool/call -H 'Content-Type: application/json' -d '{\"name\":\"高德地图 地理编码\",\"arguments\":{\"address\":\"杭州西湖\"}}')",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" -X POST localhost:8811/api/tool/call -H 'Content-Type: application/json' -d '{\"slug\":\"nope\"}')",
+      "Bash(node --check /tmp/agent_check.js)",
+      "Bash(curl -s -o /dev/null -w \"8811 alive: %{http_code}\\\\n\" localhost:8811/config)"
+    ]
+  }
+}

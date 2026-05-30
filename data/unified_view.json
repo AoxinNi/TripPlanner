@@ -1,0 +1,2472 @@
+{
+  "name": "行程定制 五分区数据流视图：操作本体 × 数据本体 × 数据库",
+  "description": "五栏视图：①操作本体 → ②连接区 → ③数据本体 → ④连接区 → ⑤数据库(上半=资源相关数据库/SQL, 下半=对话相关数据库)。操作本体只能经由数据本体访问数据：DataQuery 动作 op→本体→资源相关数据库→op→本体→对话相关数据库 (完整读写闭环)；Execution 动作 op→本体→对话相关数据库 (写入)。",
+  "ontology": {
+    "classes": [
+      {
+        "id": "TravelEntity",
+        "label": "旅游实体",
+        "subClassOf": null,
+        "layer": 0,
+        "branch": "root"
+      },
+      {
+        "id": "Agent",
+        "label": "主体",
+        "subClassOf": "TravelEntity",
+        "layer": 1,
+        "branch": "Agent"
+      },
+      {
+        "id": "Traveler",
+        "label": "游客",
+        "subClassOf": "Agent",
+        "layer": 2,
+        "branch": "Agent"
+      },
+      {
+        "id": "Demand",
+        "label": "需求侧",
+        "subClassOf": "TravelEntity",
+        "layer": 1,
+        "branch": "Demand"
+      },
+      {
+        "id": "RequirementSpec",
+        "label": "需求规格",
+        "subClassOf": "Demand",
+        "layer": 2,
+        "branch": "Demand"
+      },
+      {
+        "id": "PreferenceTag",
+        "label": "偏好标签",
+        "subClassOf": "Demand",
+        "layer": 2,
+        "branch": "Demand"
+      },
+      {
+        "id": "Budget",
+        "label": "预算",
+        "subClassOf": "Demand",
+        "layer": 2,
+        "branch": "Demand"
+      },
+      {
+        "id": "Constraint",
+        "label": "约束",
+        "subClassOf": "Demand",
+        "layer": 2,
+        "branch": "Demand"
+      },
+      {
+        "id": "Resource",
+        "label": "资源侧",
+        "subClassOf": "TravelEntity",
+        "layer": 1,
+        "branch": "Resource"
+      },
+      {
+        "id": "Region",
+        "label": "地区",
+        "subClassOf": "Resource",
+        "layer": 2,
+        "branch": "Resource"
+      },
+      {
+        "id": "Place",
+        "label": "地点",
+        "subClassOf": "Resource",
+        "layer": 2,
+        "branch": "Resource"
+      },
+      {
+        "id": "Attraction",
+        "label": "景点",
+        "subClassOf": "Place",
+        "layer": 3,
+        "branch": "Resource"
+      },
+      {
+        "id": "Accommodation",
+        "label": "住宿",
+        "subClassOf": "Place",
+        "layer": 3,
+        "branch": "Resource"
+      },
+      {
+        "id": "Dining",
+        "label": "餐饮",
+        "subClassOf": "Place",
+        "layer": 3,
+        "branch": "Resource"
+      },
+      {
+        "id": "Performance",
+        "label": "演出",
+        "subClassOf": "Place",
+        "layer": 3,
+        "branch": "Resource"
+      },
+      {
+        "id": "TransportRoute",
+        "label": "交通线路",
+        "subClassOf": "Resource",
+        "layer": 2,
+        "branch": "Resource"
+      },
+      {
+        "id": "TemporalRule",
+        "label": "时间规则",
+        "subClassOf": "Resource",
+        "layer": 2,
+        "branch": "Resource"
+      },
+      {
+        "id": "OpeningHours",
+        "label": "开放时间",
+        "subClassOf": "TemporalRule",
+        "layer": 3,
+        "branch": "Resource"
+      },
+      {
+        "id": "ReservationRule",
+        "label": "预约规则",
+        "subClassOf": "TemporalRule",
+        "layer": 3,
+        "branch": "Resource"
+      },
+      {
+        "id": "Weather",
+        "label": "天气",
+        "subClassOf": "Resource",
+        "layer": 2,
+        "branch": "Resource"
+      },
+      {
+        "id": "Plan",
+        "label": "计划侧",
+        "subClassOf": "TravelEntity",
+        "layer": 1,
+        "branch": "Plan"
+      },
+      {
+        "id": "Itinerary",
+        "label": "行程",
+        "subClassOf": "Plan",
+        "layer": 2,
+        "branch": "Plan"
+      },
+      {
+        "id": "ItineraryDay",
+        "label": "每日计划",
+        "subClassOf": "Plan",
+        "layer": 2,
+        "branch": "Plan"
+      },
+      {
+        "id": "TripSegment",
+        "label": "行程片段",
+        "subClassOf": "Plan",
+        "layer": 2,
+        "branch": "Plan"
+      },
+      {
+        "id": "VisitSegment",
+        "label": "访问片段",
+        "subClassOf": "TripSegment",
+        "layer": 3,
+        "branch": "Plan"
+      },
+      {
+        "id": "TransferSegment",
+        "label": "交通片段",
+        "subClassOf": "TripSegment",
+        "layer": 3,
+        "branch": "Plan"
+      },
+      {
+        "id": "DiningSegment",
+        "label": "餐饮片段",
+        "subClassOf": "TripSegment",
+        "layer": 3,
+        "branch": "Plan"
+      }
+    ],
+    "object_properties": [
+      {
+        "id": "expresses",
+        "label": "表达需求",
+        "domain": "Traveler",
+        "range": "RequirementSpec",
+        "inverse": "expressedBy",
+        "cardinality": "1-N"
+      },
+      {
+        "id": "generatesPlan",
+        "label": "生成行程",
+        "domain": "RequirementSpec",
+        "range": "Itinerary",
+        "inverse": "generatedFrom",
+        "cardinality": "1-1"
+      },
+      {
+        "id": "ownsPlan",
+        "label": "拥有行程",
+        "domain": "Traveler",
+        "range": "Itinerary",
+        "inverse": "ownedBy",
+        "cardinality": "1-N"
+      },
+      {
+        "id": "hasDay",
+        "label": "含每日计划",
+        "domain": "Itinerary",
+        "range": "ItineraryDay",
+        "inverse": "dayOf",
+        "cardinality": "1-N"
+      },
+      {
+        "id": "hasSegment",
+        "label": "含片段",
+        "domain": "ItineraryDay",
+        "range": "TripSegment",
+        "inverse": "segmentOf",
+        "cardinality": "1-N"
+      },
+      {
+        "id": "visits",
+        "label": "访问",
+        "domain": "VisitSegment",
+        "range": "Place",
+        "inverse": "visitedBy",
+        "cardinality": "N-1"
+      },
+      {
+        "id": "transferBy",
+        "label": "通过交通",
+        "domain": "TransferSegment",
+        "range": "TransportRoute",
+        "inverse": "usedIn",
+        "cardinality": "N-1"
+      },
+      {
+        "id": "nextSegment",
+        "label": "下一片段",
+        "domain": "TripSegment",
+        "range": "TripSegment",
+        "inverse": "prevSegment",
+        "cardinality": "1-1"
+      },
+      {
+        "id": "locatedIn",
+        "label": "位于",
+        "domain": "Place",
+        "range": "Region",
+        "inverse": "contains",
+        "cardinality": "N-1"
+      },
+      {
+        "id": "governedBy",
+        "label": "受规则约束",
+        "domain": "Place",
+        "range": "TemporalRule",
+        "inverse": "governs",
+        "cardinality": "N-1"
+      },
+      {
+        "id": "constrainedBy",
+        "label": "受约束",
+        "domain": "Itinerary",
+        "range": "Constraint",
+        "inverse": "constrains",
+        "cardinality": "N-N"
+      },
+      {
+        "id": "specifies",
+        "label": "指定约束",
+        "domain": "RequirementSpec",
+        "range": "Constraint",
+        "inverse": "specifiedBy",
+        "cardinality": "1-N"
+      },
+      {
+        "id": "targets",
+        "label": "目标地区",
+        "domain": "RequirementSpec",
+        "range": "Region",
+        "inverse": "targetedBy",
+        "cardinality": "N-1"
+      },
+      {
+        "id": "staysAt",
+        "label": "入住",
+        "domain": "ItineraryDay",
+        "range": "Accommodation",
+        "inverse": "hostsDay",
+        "cardinality": "N-1"
+      },
+      {
+        "id": "forecastFor",
+        "label": "预报地区",
+        "domain": "Weather",
+        "range": "Region",
+        "inverse": "hasForecast",
+        "cardinality": "N-1"
+      }
+    ]
+  },
+  "operation": {
+    "nodes": [
+      {
+        "id": "ItineraryCustomization",
+        "label": "行程定制",
+        "level": "Process",
+        "layer": 0
+      },
+      {
+        "id": "A1",
+        "label": "需求采集",
+        "level": "Activity",
+        "layer": 1
+      },
+      {
+        "id": "A2",
+        "label": "资源检索",
+        "level": "Activity",
+        "layer": 1
+      },
+      {
+        "id": "A3",
+        "label": "行程编排",
+        "level": "Activity",
+        "layer": 1
+      },
+      {
+        "id": "A4",
+        "label": "校验与优化",
+        "level": "Activity",
+        "layer": 1
+      },
+      {
+        "id": "A5",
+        "label": "交互调整",
+        "level": "Activity",
+        "layer": 1
+      },
+      {
+        "id": "A6",
+        "label": "确认与输出",
+        "level": "Activity",
+        "layer": 1
+      },
+      {
+        "id": "collectDestination",
+        "label": "采集目的地",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "C",
+        "bindsTo": "RequirementSpec.destination"
+      },
+      {
+        "id": "collectDateRange",
+        "label": "采集出行日期与天数",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "U",
+        "bindsTo": "RequirementSpec.dateRange"
+      },
+      {
+        "id": "collectPartyProfile",
+        "label": "采集人数与同行结构",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "U",
+        "bindsTo": "RequirementSpec.party"
+      },
+      {
+        "id": "collectBudget",
+        "label": "采集预算",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "U",
+        "bindsTo": "RequirementSpec.budget"
+      },
+      {
+        "id": "collectPreferences",
+        "label": "采集兴趣偏好标签",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "U",
+        "bindsTo": "RequirementSpec.preferences"
+      },
+      {
+        "id": "collectOrigin",
+        "label": "采集出发地",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "U",
+        "bindsTo": "RequirementSpec.origin"
+      },
+      {
+        "id": "collectConstraints",
+        "label": "采集约束与忌讳",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "U",
+        "bindsTo": "RequirementSpec.constraints"
+      },
+      {
+        "id": "queryCandidateAttractions",
+        "label": "查询候选景点",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "DataQuery",
+        "crud": "R",
+        "bindsTo": "Attraction"
+      },
+      {
+        "id": "queryCandidateHotels",
+        "label": "查询候选酒店",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "R",
+        "bindsTo": "Hotel"
+      },
+      {
+        "id": "queryCandidateRestaurants",
+        "label": "查询候选餐厅",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "DataQuery",
+        "crud": "R",
+        "bindsTo": "Restaurant"
+      },
+      {
+        "id": "queryCandidatePerformances",
+        "label": "查询候选演出",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "R",
+        "bindsTo": "Performance"
+      },
+      {
+        "id": "queryIntercityTransport",
+        "label": "查询城际交通",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "R",
+        "bindsTo": "TransportRoute"
+      },
+      {
+        "id": "queryWeather",
+        "label": "查询目的地天气",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "R",
+        "bindsTo": "Weather"
+      },
+      {
+        "id": "queryOpeningHours",
+        "label": "查询开放时间",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "DataQuery",
+        "crud": "R",
+        "bindsTo": "OpeningHours"
+      },
+      {
+        "id": "queryReservationRule",
+        "label": "查询预约规则",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "DataQuery",
+        "crud": "R",
+        "bindsTo": "ReservationRule"
+      },
+      {
+        "id": "queryTransferTime",
+        "label": "查询两地交通耗时",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "R",
+        "bindsTo": "TripSegment.travelTime"
+      },
+      {
+        "id": "createItineraryDraft",
+        "label": "创建行程草稿",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "C",
+        "bindsTo": "Itinerary"
+      },
+      {
+        "id": "allocateNodesToDays",
+        "label": "按天分配节点",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "U",
+        "bindsTo": "Itinerary.days"
+      },
+      {
+        "id": "orderNodesByGeo",
+        "label": "按地理动线排序",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "U",
+        "bindsTo": "Itinerary.segments"
+      },
+      {
+        "id": "insertTransferSegment",
+        "label": "插入交通段",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "C",
+        "bindsTo": "TripSegment"
+      },
+      {
+        "id": "insertDiningNode",
+        "label": "插入餐饮节点",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "C",
+        "bindsTo": "TripSegment"
+      },
+      {
+        "id": "assignAccommodation",
+        "label": "分配每日住宿",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "U",
+        "bindsTo": "Itinerary.days.hotel"
+      },
+      {
+        "id": "calcOptimalRoute",
+        "label": "计算最优路线",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "R",
+        "bindsTo": "Route"
+      },
+      {
+        "id": "checkTimeWindowConflict",
+        "label": "时间窗冲突检测",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "R",
+        "bindsTo": "OpeningHours"
+      },
+      {
+        "id": "checkReservationFeasibility",
+        "label": "预约可行性检测",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "R",
+        "bindsTo": "ReservationRule"
+      },
+      {
+        "id": "checkBudgetOverrun",
+        "label": "预算超支检测",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "R",
+        "bindsTo": "RequirementSpec.budget"
+      },
+      {
+        "id": "generateFallback",
+        "label": "生成失败备选",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "C",
+        "bindsTo": "FallbackOption"
+      },
+      {
+        "id": "rebalanceItinerary",
+        "label": "重新平衡行程",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "U",
+        "bindsTo": "Itinerary"
+      },
+      {
+        "id": "addNode",
+        "label": "增加节点",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "C",
+        "bindsTo": "TripSegment"
+      },
+      {
+        "id": "removeNode",
+        "label": "删除节点",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "D",
+        "bindsTo": "TripSegment"
+      },
+      {
+        "id": "replaceNode",
+        "label": "替换节点",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "U",
+        "bindsTo": "TripSegment"
+      },
+      {
+        "id": "reorderNode",
+        "label": "调整节点顺序",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "U",
+        "bindsTo": "Itinerary.segments"
+      },
+      {
+        "id": "lockNode",
+        "label": "锁定节点",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "U",
+        "bindsTo": "TripSegment.locked"
+      },
+      {
+        "id": "estimateTotalCost",
+        "label": "预估总费用",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "R",
+        "bindsTo": "Itinerary"
+      },
+      {
+        "id": "generateItinerarySheet",
+        "label": "生成行程单",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "C",
+        "bindsTo": "ItineraryDoc"
+      },
+      {
+        "id": "saveItinerary",
+        "label": "保存行程",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "U",
+        "bindsTo": "Itinerary.status"
+      },
+      {
+        "id": "saveAsTemplate",
+        "label": "保存为模板",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "C",
+        "bindsTo": "ItineraryTemplate"
+      },
+      {
+        "id": "shareItinerary",
+        "label": "分享行程",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "C",
+        "bindsTo": "ShareLink"
+      },
+      {
+        "id": "exportItinerary",
+        "label": "导出行程",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "R",
+        "bindsTo": "ItineraryDoc"
+      },
+      {
+        "id": "convertToBooking",
+        "label": "一键转预订",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "C",
+        "bindsTo": "Order"
+      },
+      {
+        "id": "confirmItinerary",
+        "label": "确认行程",
+        "level": "Action",
+        "layer": 2,
+        "actionKind": "Execution",
+        "crud": "U",
+        "bindsTo": "Itinerary.status"
+      }
+    ],
+    "edges": [
+      {
+        "source": "ItineraryCustomization",
+        "target": "A1",
+        "rel": "contains"
+      },
+      {
+        "source": "ItineraryCustomization",
+        "target": "A2",
+        "rel": "contains"
+      },
+      {
+        "source": "ItineraryCustomization",
+        "target": "A3",
+        "rel": "contains"
+      },
+      {
+        "source": "ItineraryCustomization",
+        "target": "A4",
+        "rel": "contains"
+      },
+      {
+        "source": "ItineraryCustomization",
+        "target": "A5",
+        "rel": "contains"
+      },
+      {
+        "source": "ItineraryCustomization",
+        "target": "A6",
+        "rel": "contains"
+      },
+      {
+        "source": "A1",
+        "target": "collectDestination",
+        "rel": "contains"
+      },
+      {
+        "source": "A1",
+        "target": "collectDateRange",
+        "rel": "contains"
+      },
+      {
+        "source": "A1",
+        "target": "collectPartyProfile",
+        "rel": "contains"
+      },
+      {
+        "source": "A1",
+        "target": "collectBudget",
+        "rel": "contains"
+      },
+      {
+        "source": "A1",
+        "target": "collectPreferences",
+        "rel": "contains"
+      },
+      {
+        "source": "A1",
+        "target": "collectOrigin",
+        "rel": "contains"
+      },
+      {
+        "source": "A1",
+        "target": "collectConstraints",
+        "rel": "contains"
+      },
+      {
+        "source": "A2",
+        "target": "queryCandidateAttractions",
+        "rel": "contains"
+      },
+      {
+        "source": "A2",
+        "target": "queryCandidateHotels",
+        "rel": "contains"
+      },
+      {
+        "source": "A2",
+        "target": "queryCandidateRestaurants",
+        "rel": "contains"
+      },
+      {
+        "source": "A2",
+        "target": "queryCandidatePerformances",
+        "rel": "contains"
+      },
+      {
+        "source": "A2",
+        "target": "queryIntercityTransport",
+        "rel": "contains"
+      },
+      {
+        "source": "A2",
+        "target": "queryWeather",
+        "rel": "contains"
+      },
+      {
+        "source": "A2",
+        "target": "queryOpeningHours",
+        "rel": "contains"
+      },
+      {
+        "source": "A2",
+        "target": "queryReservationRule",
+        "rel": "contains"
+      },
+      {
+        "source": "A3",
+        "target": "createItineraryDraft",
+        "rel": "contains"
+      },
+      {
+        "source": "A3",
+        "target": "allocateNodesToDays",
+        "rel": "contains"
+      },
+      {
+        "source": "A3",
+        "target": "orderNodesByGeo",
+        "rel": "contains"
+      },
+      {
+        "source": "A3",
+        "target": "queryTransferTime",
+        "rel": "contains"
+      },
+      {
+        "source": "A3",
+        "target": "insertTransferSegment",
+        "rel": "contains"
+      },
+      {
+        "source": "A3",
+        "target": "insertDiningNode",
+        "rel": "contains"
+      },
+      {
+        "source": "A3",
+        "target": "assignAccommodation",
+        "rel": "contains"
+      },
+      {
+        "source": "A4",
+        "target": "calcOptimalRoute",
+        "rel": "contains"
+      },
+      {
+        "source": "A4",
+        "target": "checkTimeWindowConflict",
+        "rel": "contains"
+      },
+      {
+        "source": "A4",
+        "target": "checkReservationFeasibility",
+        "rel": "contains"
+      },
+      {
+        "source": "A4",
+        "target": "checkBudgetOverrun",
+        "rel": "contains"
+      },
+      {
+        "source": "A4",
+        "target": "generateFallback",
+        "rel": "contains"
+      },
+      {
+        "source": "A4",
+        "target": "rebalanceItinerary",
+        "rel": "contains"
+      },
+      {
+        "source": "A5",
+        "target": "addNode",
+        "rel": "contains"
+      },
+      {
+        "source": "A5",
+        "target": "removeNode",
+        "rel": "contains"
+      },
+      {
+        "source": "A5",
+        "target": "replaceNode",
+        "rel": "contains"
+      },
+      {
+        "source": "A5",
+        "target": "reorderNode",
+        "rel": "contains"
+      },
+      {
+        "source": "A5",
+        "target": "lockNode",
+        "rel": "contains"
+      },
+      {
+        "source": "A5",
+        "target": "confirmItinerary",
+        "rel": "contains"
+      },
+      {
+        "source": "A6",
+        "target": "estimateTotalCost",
+        "rel": "contains"
+      },
+      {
+        "source": "A6",
+        "target": "generateItinerarySheet",
+        "rel": "contains"
+      },
+      {
+        "source": "A6",
+        "target": "saveItinerary",
+        "rel": "contains"
+      },
+      {
+        "source": "A6",
+        "target": "saveAsTemplate",
+        "rel": "contains"
+      },
+      {
+        "source": "A6",
+        "target": "shareItinerary",
+        "rel": "contains"
+      },
+      {
+        "source": "A6",
+        "target": "exportItinerary",
+        "rel": "contains"
+      },
+      {
+        "source": "A6",
+        "target": "convertToBooking",
+        "rel": "contains"
+      },
+      {
+        "source": "A1",
+        "target": "A2",
+        "rel": "flowsTo"
+      },
+      {
+        "source": "A2",
+        "target": "A3",
+        "rel": "flowsTo"
+      },
+      {
+        "source": "A3",
+        "target": "A4",
+        "rel": "flowsTo"
+      },
+      {
+        "source": "A4",
+        "target": "A5",
+        "rel": "flowsTo"
+      },
+      {
+        "source": "A5",
+        "target": "A4",
+        "rel": "flowsTo"
+      },
+      {
+        "source": "A5",
+        "target": "A6",
+        "rel": "flowsTo"
+      },
+      {
+        "source": "collectDestination",
+        "target": "queryCandidateAttractions",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "collectOrigin",
+        "target": "queryIntercityTransport",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "collectDateRange",
+        "target": "queryWeather",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "queryCandidateAttractions",
+        "target": "queryOpeningHours",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "queryCandidateAttractions",
+        "target": "queryReservationRule",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "queryCandidateAttractions",
+        "target": "createItineraryDraft",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "createItineraryDraft",
+        "target": "allocateNodesToDays",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "allocateNodesToDays",
+        "target": "orderNodesByGeo",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "orderNodesByGeo",
+        "target": "insertTransferSegment",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "orderNodesByGeo",
+        "target": "insertDiningNode",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "allocateNodesToDays",
+        "target": "assignAccommodation",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "orderNodesByGeo",
+        "target": "checkTimeWindowConflict",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "queryOpeningHours",
+        "target": "checkTimeWindowConflict",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "queryReservationRule",
+        "target": "checkReservationFeasibility",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "collectBudget",
+        "target": "checkBudgetOverrun",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "checkTimeWindowConflict",
+        "target": "generateFallback",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "generateFallback",
+        "target": "rebalanceItinerary",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "generateFallback",
+        "target": "replaceNode",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "checkBudgetOverrun",
+        "target": "generateItinerarySheet",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "generateItinerarySheet",
+        "target": "saveItinerary",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "saveItinerary",
+        "target": "saveAsTemplate",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "saveItinerary",
+        "target": "shareItinerary",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "generateItinerarySheet",
+        "target": "exportItinerary",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "saveItinerary",
+        "target": "convertToBooking",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "orderNodesByGeo",
+        "target": "queryTransferTime",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "lockNode",
+        "target": "confirmItinerary",
+        "rel": "dependsOn"
+      },
+      {
+        "source": "confirmItinerary",
+        "target": "estimateTotalCost",
+        "rel": "dependsOn"
+      }
+    ]
+  },
+  "database": {
+    "name": "资源相关数据库",
+    "tables": [
+      {
+        "id": "TravelEntity",
+        "table": "travel_entities",
+        "label": "旅游实体",
+        "count": 254,
+        "branch": "root",
+        "subClassOf": null,
+        "layer": 0
+      },
+      {
+        "id": "Agent",
+        "table": "agents",
+        "label": "主体",
+        "count": 5,
+        "branch": "Agent",
+        "subClassOf": "TravelEntity",
+        "layer": 1
+      },
+      {
+        "id": "Traveler",
+        "table": "travelers",
+        "label": "游客",
+        "count": 5,
+        "branch": "Agent",
+        "subClassOf": "Agent",
+        "layer": 2
+      },
+      {
+        "id": "Demand",
+        "table": "demands",
+        "label": "需求侧",
+        "count": 37,
+        "branch": "Demand",
+        "subClassOf": "TravelEntity",
+        "layer": 1
+      },
+      {
+        "id": "RequirementSpec",
+        "table": "requirement_specs",
+        "label": "需求规格",
+        "count": 5,
+        "branch": "Demand",
+        "subClassOf": "Demand",
+        "layer": 2
+      },
+      {
+        "id": "PreferenceTag",
+        "table": "preference_tags",
+        "label": "偏好标签",
+        "count": 15,
+        "branch": "Demand",
+        "subClassOf": "Demand",
+        "layer": 2
+      },
+      {
+        "id": "Budget",
+        "table": "budgets",
+        "label": "预算",
+        "count": 5,
+        "branch": "Demand",
+        "subClassOf": "Demand",
+        "layer": 2
+      },
+      {
+        "id": "Constraint",
+        "table": "constraints",
+        "label": "约束",
+        "count": 12,
+        "branch": "Demand",
+        "subClassOf": "Demand",
+        "layer": 2
+      },
+      {
+        "id": "Resource",
+        "table": "resources",
+        "label": "资源侧",
+        "count": 129,
+        "branch": "Resource",
+        "subClassOf": "TravelEntity",
+        "layer": 1
+      },
+      {
+        "id": "Region",
+        "table": "regions",
+        "label": "地区",
+        "count": 12,
+        "branch": "Resource",
+        "subClassOf": "Resource",
+        "layer": 2
+      },
+      {
+        "id": "Place",
+        "table": "places",
+        "label": "地点",
+        "count": 52,
+        "branch": "Resource",
+        "subClassOf": "Resource",
+        "layer": 2
+      },
+      {
+        "id": "Attraction",
+        "table": "attractions",
+        "label": "景点",
+        "count": 25,
+        "branch": "Resource",
+        "subClassOf": "Place",
+        "layer": 3
+      },
+      {
+        "id": "Accommodation",
+        "table": "accommodations",
+        "label": "住宿",
+        "count": 13,
+        "branch": "Resource",
+        "subClassOf": "Place",
+        "layer": 3
+      },
+      {
+        "id": "Dining",
+        "table": "dining_places",
+        "label": "餐饮",
+        "count": 11,
+        "branch": "Resource",
+        "subClassOf": "Place",
+        "layer": 3
+      },
+      {
+        "id": "Performance",
+        "table": "performances",
+        "label": "演出",
+        "count": 3,
+        "branch": "Resource",
+        "subClassOf": "Place",
+        "layer": 3
+      },
+      {
+        "id": "TransportRoute",
+        "table": "transport_routes",
+        "label": "交通线路",
+        "count": 12,
+        "branch": "Resource",
+        "subClassOf": "Resource",
+        "layer": 2
+      },
+      {
+        "id": "TemporalRule",
+        "table": "temporal_rules",
+        "label": "时间规则",
+        "count": 29,
+        "branch": "Resource",
+        "subClassOf": "Resource",
+        "layer": 2
+      },
+      {
+        "id": "OpeningHours",
+        "table": "opening_hours",
+        "label": "开放时间",
+        "count": 21,
+        "branch": "Resource",
+        "subClassOf": "TemporalRule",
+        "layer": 3
+      },
+      {
+        "id": "ReservationRule",
+        "table": "reservation_rules",
+        "label": "预约规则",
+        "count": 8,
+        "branch": "Resource",
+        "subClassOf": "TemporalRule",
+        "layer": 3
+      },
+      {
+        "id": "Weather",
+        "table": "weather",
+        "label": "天气",
+        "count": 24,
+        "branch": "Resource",
+        "subClassOf": "Resource",
+        "layer": 2
+      },
+      {
+        "id": "Plan",
+        "table": "plans",
+        "label": "计划侧",
+        "count": 83,
+        "branch": "Plan",
+        "subClassOf": "TravelEntity",
+        "layer": 1
+      },
+      {
+        "id": "Itinerary",
+        "table": "itineraries",
+        "label": "行程",
+        "count": 4,
+        "branch": "Plan",
+        "subClassOf": "Plan",
+        "layer": 2
+      },
+      {
+        "id": "ItineraryDay",
+        "table": "itinerary_days",
+        "label": "每日计划",
+        "count": 13,
+        "branch": "Plan",
+        "subClassOf": "Plan",
+        "layer": 2
+      },
+      {
+        "id": "TripSegment",
+        "table": "trip_segments",
+        "label": "行程片段",
+        "count": 66,
+        "branch": "Plan",
+        "subClassOf": "Plan",
+        "layer": 2
+      },
+      {
+        "id": "VisitSegment",
+        "table": "visit_segments",
+        "label": "访问片段",
+        "count": 28,
+        "branch": "Plan",
+        "subClassOf": "TripSegment",
+        "layer": 3
+      },
+      {
+        "id": "TransferSegment",
+        "table": "transfer_segments",
+        "label": "交通片段",
+        "count": 21,
+        "branch": "Plan",
+        "subClassOf": "TripSegment",
+        "layer": 3
+      },
+      {
+        "id": "DiningSegment",
+        "table": "dining_segments",
+        "label": "餐饮片段",
+        "count": 17,
+        "branch": "Plan",
+        "subClassOf": "TripSegment",
+        "layer": 3
+      }
+    ]
+  },
+  "temp_db": {
+    "name": "对话相关数据库",
+    "source": "杭州亲子游",
+    "nodes": [
+      {
+        "id": "traveler_zhang",
+        "label": "张家(2大1小)",
+        "type": "Traveler",
+        "props": {
+          "adults": 2,
+          "children": 1
+        }
+      },
+      {
+        "id": "req_001",
+        "label": "需求规格",
+        "type": "RequirementSpec",
+        "props": {
+          "dates": "2026-06-01..03",
+          "days": 3,
+          "budget": 9000,
+          "origin": "上海",
+          "prefs": [
+            "自然",
+            "文化",
+            "亲子",
+            "慢节奏"
+          ],
+          "mustVisit": [
+            "西湖"
+          ],
+          "avoid": [
+            "爬山"
+          ]
+        }
+      },
+      {
+        "id": "c_mustvisit",
+        "label": "必去西湖",
+        "type": "Constraint",
+        "props": {
+          "kind": "mustVisit"
+        }
+      },
+      {
+        "id": "c_noclimb",
+        "label": "避免爬山",
+        "type": "Constraint",
+        "props": {
+          "kind": "avoid"
+        }
+      },
+      {
+        "id": "c_budget",
+        "label": "人均≤3000",
+        "type": "Constraint",
+        "props": {
+          "kind": "budget"
+        }
+      },
+      {
+        "id": "hangzhou",
+        "label": "杭州",
+        "type": "Region",
+        "props": {
+          "regionId": "330100"
+        }
+      },
+      {
+        "id": "itin_001",
+        "label": "杭州3天行程",
+        "type": "Itinerary",
+        "props": {
+          "days": 3,
+          "status": "draft"
+        }
+      },
+      {
+        "id": "day1",
+        "label": "Day1 西湖南线",
+        "type": "ItineraryDay",
+        "props": {
+          "date": "2026-06-01"
+        }
+      },
+      {
+        "id": "day2",
+        "label": "Day2 灵隐茶文化",
+        "type": "ItineraryDay",
+        "props": {
+          "date": "2026-06-02"
+        }
+      },
+      {
+        "id": "day3",
+        "label": "Day3 宋城亲子",
+        "type": "ItineraryDay",
+        "props": {
+          "date": "2026-06-03"
+        }
+      },
+      {
+        "id": "att_xihu",
+        "label": "西湖",
+        "type": "Attraction",
+        "props": {
+          "category": "natural",
+          "level": "5A"
+        }
+      },
+      {
+        "id": "att_leifeng",
+        "label": "雷峰塔",
+        "type": "Attraction",
+        "props": {
+          "category": "cultural"
+        }
+      },
+      {
+        "id": "att_lingyin",
+        "label": "灵隐飞来峰",
+        "type": "Attraction",
+        "props": {
+          "category": "religious"
+        }
+      },
+      {
+        "id": "att_teamuseum",
+        "label": "中国茶叶博物馆",
+        "type": "Attraction",
+        "props": {
+          "category": "cultural"
+        }
+      },
+      {
+        "id": "perf_songcheng",
+        "label": "宋城千古情",
+        "type": "Performance",
+        "props": {
+          "performanceType": "immersive"
+        }
+      },
+      {
+        "id": "hot_hubin",
+        "label": "湖滨商圈酒店",
+        "type": "Accommodation",
+        "props": {
+          "area": "湖滨商圈"
+        }
+      },
+      {
+        "id": "rst_louwailou",
+        "label": "楼外楼",
+        "type": "Dining",
+        "props": {
+          "cuisine": "杭帮菜"
+        }
+      },
+      {
+        "id": "rst_zhiweiguan",
+        "label": "知味观",
+        "type": "Dining",
+        "props": {
+          "cuisine": "杭帮小吃"
+        }
+      },
+      {
+        "id": "food_hefang",
+        "label": "河坊街小吃",
+        "type": "Dining",
+        "props": {
+          "cuisine": "街区小吃"
+        }
+      },
+      {
+        "id": "route_sh_hz",
+        "label": "沪杭高铁",
+        "type": "TransportRoute",
+        "props": {
+          "mode": "高铁",
+          "time": "60min"
+        }
+      },
+      {
+        "id": "route_hz_sh",
+        "label": "杭沪高铁(返)",
+        "type": "TransportRoute",
+        "props": {
+          "mode": "高铁",
+          "time": "60min"
+        }
+      },
+      {
+        "id": "transfer_walk",
+        "label": "步行",
+        "type": "TransportRoute",
+        "props": {
+          "mode": "步行"
+        }
+      },
+      {
+        "id": "transfer_metro",
+        "label": "公交地铁",
+        "type": "TransportRoute",
+        "props": {
+          "mode": "公交地铁"
+        }
+      },
+      {
+        "id": "transfer_taxi",
+        "label": "打车",
+        "type": "TransportRoute",
+        "props": {
+          "mode": "打车"
+        }
+      },
+      {
+        "id": "tr_xihu",
+        "label": "西湖开放规则",
+        "type": "OpeningHours",
+        "props": {
+          "open": "全天",
+          "reserve": false
+        }
+      },
+      {
+        "id": "tr_lingyin",
+        "label": "灵隐开放规则",
+        "type": "OpeningHours",
+        "props": {
+          "open": "7:30-17:30"
+        }
+      },
+      {
+        "id": "rr_lingyin",
+        "label": "灵隐预约规则",
+        "type": "ReservationRule",
+        "props": {
+          "required": true,
+          "lead": "提前1天,可约7日"
+        }
+      },
+      {
+        "id": "tr_teamuseum",
+        "label": "茶博馆开放规则",
+        "type": "OpeningHours",
+        "props": {
+          "open": "9:00-16:30"
+        }
+      },
+      {
+        "id": "rr_teamuseum",
+        "label": "茶博馆预约规则",
+        "type": "ReservationRule",
+        "props": {
+          "required": true,
+          "scope": "周末节假日"
+        }
+      },
+      {
+        "id": "wx_d1",
+        "label": "Day1 天气(小雨24°)",
+        "type": "Weather",
+        "props": {
+          "temp": 24,
+          "rain": "小雨"
+        }
+      },
+      {
+        "id": "wx_d2",
+        "label": "Day2 天气(多云26°)",
+        "type": "Weather",
+        "props": {
+          "temp": 26,
+          "rain": "无"
+        }
+      },
+      {
+        "id": "wx_d3",
+        "label": "Day3 天气(晴27°)",
+        "type": "Weather",
+        "props": {
+          "temp": 27,
+          "rain": "无"
+        }
+      },
+      {
+        "id": "seg_d1_arrive",
+        "label": "抵达杭州",
+        "type": "TransferSegment",
+        "props": {
+          "order": 1
+        }
+      },
+      {
+        "id": "seg_d1_xihu",
+        "label": "游西湖",
+        "type": "VisitSegment",
+        "props": {
+          "order": 2,
+          "window": "9:00-12:00"
+        }
+      },
+      {
+        "id": "seg_d1_lunch",
+        "label": "楼外楼午餐",
+        "type": "DiningSegment",
+        "props": {
+          "order": 3,
+          "window": "12:00-13:30"
+        }
+      },
+      {
+        "id": "seg_d1_leifeng",
+        "label": "登雷峰塔",
+        "type": "VisitSegment",
+        "props": {
+          "order": 4,
+          "window": "14:00-16:00"
+        }
+      },
+      {
+        "id": "seg_d2_lingyin",
+        "label": "游灵隐飞来峰",
+        "type": "VisitSegment",
+        "props": {
+          "order": 1,
+          "window": "8:00-11:30"
+        }
+      },
+      {
+        "id": "seg_d2_lunch",
+        "label": "知味观午餐",
+        "type": "DiningSegment",
+        "props": {
+          "order": 2,
+          "window": "12:00-13:00"
+        }
+      },
+      {
+        "id": "seg_d2_teamuseum",
+        "label": "茶叶博物馆研学",
+        "type": "VisitSegment",
+        "props": {
+          "order": 3,
+          "window": "14:00-16:00"
+        }
+      },
+      {
+        "id": "seg_d3_songcheng",
+        "label": "宋城千古情",
+        "type": "VisitSegment",
+        "props": {
+          "order": 1,
+          "window": "13:00-18:00"
+        }
+      },
+      {
+        "id": "seg_d3_hefang",
+        "label": "河坊街晚餐",
+        "type": "DiningSegment",
+        "props": {
+          "order": 2,
+          "window": "18:30-20:00"
+        }
+      },
+      {
+        "id": "seg_d3_depart",
+        "label": "返程上海",
+        "type": "TransferSegment",
+        "props": {
+          "order": 3
+        }
+      }
+    ],
+    "links": [
+      {
+        "source": "traveler_zhang",
+        "target": "req_001",
+        "rel": "expresses"
+      },
+      {
+        "source": "traveler_zhang",
+        "target": "itin_001",
+        "rel": "ownsPlan"
+      },
+      {
+        "source": "req_001",
+        "target": "hangzhou",
+        "rel": "targets"
+      },
+      {
+        "source": "req_001",
+        "target": "itin_001",
+        "rel": "generatesPlan"
+      },
+      {
+        "source": "req_001",
+        "target": "c_mustvisit",
+        "rel": "specifies"
+      },
+      {
+        "source": "req_001",
+        "target": "c_noclimb",
+        "rel": "specifies"
+      },
+      {
+        "source": "req_001",
+        "target": "c_budget",
+        "rel": "specifies"
+      },
+      {
+        "source": "itin_001",
+        "target": "c_mustvisit",
+        "rel": "constrainedBy"
+      },
+      {
+        "source": "itin_001",
+        "target": "c_noclimb",
+        "rel": "constrainedBy"
+      },
+      {
+        "source": "itin_001",
+        "target": "c_budget",
+        "rel": "constrainedBy"
+      },
+      {
+        "source": "itin_001",
+        "target": "day1",
+        "rel": "hasDay"
+      },
+      {
+        "source": "itin_001",
+        "target": "day2",
+        "rel": "hasDay"
+      },
+      {
+        "source": "itin_001",
+        "target": "day3",
+        "rel": "hasDay"
+      },
+      {
+        "source": "day1",
+        "target": "seg_d1_arrive",
+        "rel": "hasSegment"
+      },
+      {
+        "source": "day1",
+        "target": "seg_d1_xihu",
+        "rel": "hasSegment"
+      },
+      {
+        "source": "day1",
+        "target": "seg_d1_lunch",
+        "rel": "hasSegment"
+      },
+      {
+        "source": "day1",
+        "target": "seg_d1_leifeng",
+        "rel": "hasSegment"
+      },
+      {
+        "source": "day1",
+        "target": "hot_hubin",
+        "rel": "staysAt"
+      },
+      {
+        "source": "day2",
+        "target": "seg_d2_lingyin",
+        "rel": "hasSegment"
+      },
+      {
+        "source": "day2",
+        "target": "seg_d2_lunch",
+        "rel": "hasSegment"
+      },
+      {
+        "source": "day2",
+        "target": "seg_d2_teamuseum",
+        "rel": "hasSegment"
+      },
+      {
+        "source": "day2",
+        "target": "hot_hubin",
+        "rel": "staysAt"
+      },
+      {
+        "source": "day3",
+        "target": "seg_d3_songcheng",
+        "rel": "hasSegment"
+      },
+      {
+        "source": "day3",
+        "target": "seg_d3_hefang",
+        "rel": "hasSegment"
+      },
+      {
+        "source": "day3",
+        "target": "seg_d3_depart",
+        "rel": "hasSegment"
+      },
+      {
+        "source": "seg_d1_arrive",
+        "target": "route_sh_hz",
+        "rel": "transferBy"
+      },
+      {
+        "source": "seg_d1_xihu",
+        "target": "att_xihu",
+        "rel": "visits"
+      },
+      {
+        "source": "seg_d1_lunch",
+        "target": "rst_louwailou",
+        "rel": "visits"
+      },
+      {
+        "source": "seg_d1_leifeng",
+        "target": "att_leifeng",
+        "rel": "visits"
+      },
+      {
+        "source": "seg_d2_lingyin",
+        "target": "att_lingyin",
+        "rel": "visits"
+      },
+      {
+        "source": "seg_d2_lunch",
+        "target": "rst_zhiweiguan",
+        "rel": "visits"
+      },
+      {
+        "source": "seg_d2_teamuseum",
+        "target": "att_teamuseum",
+        "rel": "visits"
+      },
+      {
+        "source": "seg_d3_songcheng",
+        "target": "perf_songcheng",
+        "rel": "visits"
+      },
+      {
+        "source": "seg_d3_hefang",
+        "target": "food_hefang",
+        "rel": "visits"
+      },
+      {
+        "source": "seg_d3_depart",
+        "target": "route_hz_sh",
+        "rel": "transferBy"
+      },
+      {
+        "source": "seg_d1_arrive",
+        "target": "seg_d1_xihu",
+        "rel": "nextSegment"
+      },
+      {
+        "source": "seg_d1_xihu",
+        "target": "seg_d1_lunch",
+        "rel": "nextSegment"
+      },
+      {
+        "source": "seg_d1_lunch",
+        "target": "seg_d1_leifeng",
+        "rel": "nextSegment"
+      },
+      {
+        "source": "seg_d2_lingyin",
+        "target": "seg_d2_lunch",
+        "rel": "nextSegment"
+      },
+      {
+        "source": "seg_d2_lunch",
+        "target": "seg_d2_teamuseum",
+        "rel": "nextSegment"
+      },
+      {
+        "source": "seg_d3_songcheng",
+        "target": "seg_d3_hefang",
+        "rel": "nextSegment"
+      },
+      {
+        "source": "seg_d3_hefang",
+        "target": "seg_d3_depart",
+        "rel": "nextSegment"
+      },
+      {
+        "source": "att_xihu",
+        "target": "hangzhou",
+        "rel": "locatedIn"
+      },
+      {
+        "source": "att_leifeng",
+        "target": "hangzhou",
+        "rel": "locatedIn"
+      },
+      {
+        "source": "att_lingyin",
+        "target": "hangzhou",
+        "rel": "locatedIn"
+      },
+      {
+        "source": "att_teamuseum",
+        "target": "hangzhou",
+        "rel": "locatedIn"
+      },
+      {
+        "source": "perf_songcheng",
+        "target": "hangzhou",
+        "rel": "locatedIn"
+      },
+      {
+        "source": "hot_hubin",
+        "target": "hangzhou",
+        "rel": "locatedIn"
+      },
+      {
+        "source": "rst_louwailou",
+        "target": "hangzhou",
+        "rel": "locatedIn"
+      },
+      {
+        "source": "rst_zhiweiguan",
+        "target": "hangzhou",
+        "rel": "locatedIn"
+      },
+      {
+        "source": "food_hefang",
+        "target": "hangzhou",
+        "rel": "locatedIn"
+      },
+      {
+        "source": "att_xihu",
+        "target": "tr_xihu",
+        "rel": "governedBy"
+      },
+      {
+        "source": "att_lingyin",
+        "target": "tr_lingyin",
+        "rel": "governedBy"
+      },
+      {
+        "source": "att_lingyin",
+        "target": "rr_lingyin",
+        "rel": "governedBy"
+      },
+      {
+        "source": "att_teamuseum",
+        "target": "tr_teamuseum",
+        "rel": "governedBy"
+      },
+      {
+        "source": "att_teamuseum",
+        "target": "rr_teamuseum",
+        "rel": "governedBy"
+      },
+      {
+        "source": "wx_d1",
+        "target": "hangzhou",
+        "rel": "forecastFor"
+      },
+      {
+        "source": "wx_d2",
+        "target": "hangzhou",
+        "rel": "forecastFor"
+      },
+      {
+        "source": "wx_d3",
+        "target": "hangzhou",
+        "rel": "forecastFor"
+      }
+    ]
+  },
+  "flows": [
+    {
+      "action_id": "collectDestination",
+      "label": "采集目的地",
+      "actionKind": "Execution",
+      "write_class": "Region",
+      "write_targets": [
+        "hangzhou"
+      ]
+    },
+    {
+      "action_id": "collectDateRange",
+      "label": "采集出行日期与天数",
+      "actionKind": "Execution",
+      "write_class": "RequirementSpec",
+      "write_targets": [
+        "req_001"
+      ]
+    },
+    {
+      "action_id": "collectPartyProfile",
+      "label": "采集人数与同行结构",
+      "actionKind": "Execution",
+      "write_class": "Traveler",
+      "write_targets": [
+        "traveler_zhang"
+      ]
+    },
+    {
+      "action_id": "collectBudget",
+      "label": "采集预算",
+      "actionKind": "Execution",
+      "write_class": "RequirementSpec",
+      "write_targets": [
+        "req_001"
+      ]
+    },
+    {
+      "action_id": "collectPreferences",
+      "label": "采集兴趣偏好标签",
+      "actionKind": "Execution",
+      "write_class": "RequirementSpec",
+      "write_targets": [
+        "req_001"
+      ]
+    },
+    {
+      "action_id": "collectOrigin",
+      "label": "采集出发地",
+      "actionKind": "Execution",
+      "write_class": "RequirementSpec",
+      "write_targets": [
+        "req_001"
+      ]
+    },
+    {
+      "action_id": "collectConstraints",
+      "label": "采集约束与忌讳",
+      "actionKind": "Execution",
+      "write_class": "Constraint",
+      "write_targets": [
+        "c_mustvisit",
+        "c_noclimb",
+        "c_budget"
+      ]
+    },
+    {
+      "action_id": "queryCandidateAttractions",
+      "label": "查询候选景点",
+      "actionKind": "DataQuery",
+      "write_class": "Attraction",
+      "write_targets": [
+        "att_xihu",
+        "att_leifeng",
+        "att_lingyin",
+        "att_teamuseum"
+      ],
+      "read_class": "Attraction",
+      "read_params": [
+        "hangzhou"
+      ]
+    },
+    {
+      "action_id": "queryCandidateHotels",
+      "label": "查询候选酒店",
+      "actionKind": "Execution",
+      "write_class": "Accommodation",
+      "write_targets": [
+        "hot_hubin"
+      ]
+    },
+    {
+      "action_id": "queryCandidateRestaurants",
+      "label": "查询候选餐厅",
+      "actionKind": "DataQuery",
+      "write_class": "Dining",
+      "write_targets": [
+        "rst_louwailou",
+        "rst_zhiweiguan",
+        "food_hefang"
+      ],
+      "read_class": "Dining",
+      "read_params": [
+        "hangzhou"
+      ]
+    },
+    {
+      "action_id": "queryCandidatePerformances",
+      "label": "查询候选演出",
+      "actionKind": "Execution",
+      "write_class": "Performance",
+      "write_targets": [
+        "perf_songcheng"
+      ]
+    },
+    {
+      "action_id": "queryIntercityTransport",
+      "label": "查询城际交通",
+      "actionKind": "Execution",
+      "write_class": "TransportRoute",
+      "write_targets": [
+        "route_sh_hz",
+        "route_hz_sh"
+      ]
+    },
+    {
+      "action_id": "queryWeather",
+      "label": "查询目的地天气",
+      "actionKind": "Execution",
+      "write_class": "Weather",
+      "write_targets": [
+        "wx_d1",
+        "wx_d2",
+        "wx_d3"
+      ]
+    },
+    {
+      "action_id": "queryOpeningHours",
+      "label": "查询开放时间",
+      "actionKind": "DataQuery",
+      "write_class": "OpeningHours",
+      "write_targets": [
+        "tr_xihu",
+        "tr_lingyin",
+        "tr_teamuseum"
+      ],
+      "read_class": "OpeningHours",
+      "read_params": [
+        "att_xihu",
+        "att_lingyin",
+        "att_teamuseum"
+      ]
+    },
+    {
+      "action_id": "queryReservationRule",
+      "label": "查询预约规则",
+      "actionKind": "DataQuery",
+      "write_class": "ReservationRule",
+      "write_targets": [
+        "rr_lingyin",
+        "rr_teamuseum"
+      ],
+      "read_class": "ReservationRule",
+      "read_params": [
+        "att_lingyin",
+        "att_teamuseum"
+      ]
+    },
+    {
+      "action_id": "queryTransferTime",
+      "label": "查询两地交通耗时",
+      "actionKind": "Execution",
+      "write_class": "TransportRoute",
+      "write_targets": [
+        "transfer_walk",
+        "transfer_metro",
+        "transfer_taxi"
+      ]
+    },
+    {
+      "action_id": "createItineraryDraft",
+      "label": "创建行程草稿",
+      "actionKind": "Execution",
+      "write_class": "Itinerary",
+      "write_targets": [
+        "itin_001"
+      ]
+    },
+    {
+      "action_id": "allocateNodesToDays",
+      "label": "按天分配节点",
+      "actionKind": "Execution",
+      "write_class": "ItineraryDay",
+      "write_targets": [
+        "day1",
+        "day2",
+        "day3"
+      ]
+    },
+    {
+      "action_id": "orderNodesByGeo",
+      "label": "按地理动线排序",
+      "actionKind": "Execution",
+      "write_class": "VisitSegment",
+      "write_targets": [
+        "seg_d1_xihu",
+        "seg_d2_lingyin",
+        "seg_d3_songcheng"
+      ]
+    },
+    {
+      "action_id": "insertTransferSegment",
+      "label": "插入交通段",
+      "actionKind": "Execution",
+      "write_class": "TransferSegment",
+      "write_targets": [
+        "seg_d1_arrive",
+        "seg_d3_depart"
+      ]
+    },
+    {
+      "action_id": "insertDiningNode",
+      "label": "插入餐饮节点",
+      "actionKind": "Execution",
+      "write_class": "DiningSegment",
+      "write_targets": [
+        "seg_d1_lunch",
+        "seg_d2_lunch",
+        "seg_d3_hefang"
+      ]
+    },
+    {
+      "action_id": "assignAccommodation",
+      "label": "分配每日住宿",
+      "actionKind": "Execution",
+      "write_class": "Accommodation",
+      "write_targets": [
+        "hot_hubin"
+      ]
+    },
+    {
+      "action_id": "calcOptimalRoute",
+      "label": "计算最优路线",
+      "actionKind": "Execution",
+      "write_class": "TransportRoute",
+      "write_targets": [
+        "transfer_metro",
+        "transfer_taxi"
+      ]
+    },
+    {
+      "action_id": "checkTimeWindowConflict",
+      "label": "时间窗冲突检测",
+      "actionKind": "Execution",
+      "write_class": "OpeningHours",
+      "write_targets": [
+        "tr_lingyin",
+        "tr_teamuseum"
+      ]
+    },
+    {
+      "action_id": "checkReservationFeasibility",
+      "label": "预约可行性检测",
+      "actionKind": "Execution",
+      "write_class": "ReservationRule",
+      "write_targets": [
+        "rr_lingyin",
+        "rr_teamuseum"
+      ]
+    },
+    {
+      "action_id": "checkBudgetOverrun",
+      "label": "预算超支检测",
+      "actionKind": "Execution",
+      "write_class": "Constraint",
+      "write_targets": [
+        "c_budget"
+      ]
+    },
+    {
+      "action_id": "generateFallback",
+      "label": "生成失败备选",
+      "actionKind": "Execution",
+      "write_class": "VisitSegment",
+      "write_targets": [
+        "seg_d2_teamuseum"
+      ]
+    },
+    {
+      "action_id": "rebalanceItinerary",
+      "label": "重新平衡行程",
+      "actionKind": "Execution",
+      "write_class": "Itinerary",
+      "write_targets": [
+        "itin_001"
+      ]
+    },
+    {
+      "action_id": "addNode",
+      "label": "增加节点",
+      "actionKind": "Execution",
+      "write_class": "Itinerary",
+      "write_targets": [
+        "itin_001"
+      ]
+    },
+    {
+      "action_id": "removeNode",
+      "label": "删除节点",
+      "actionKind": "Execution",
+      "write_class": "Itinerary",
+      "write_targets": [
+        "itin_001"
+      ]
+    },
+    {
+      "action_id": "replaceNode",
+      "label": "替换节点",
+      "actionKind": "Execution",
+      "write_class": "Itinerary",
+      "write_targets": [
+        "itin_001"
+      ]
+    },
+    {
+      "action_id": "reorderNode",
+      "label": "调整节点顺序",
+      "actionKind": "Execution",
+      "write_class": "Itinerary",
+      "write_targets": [
+        "itin_001"
+      ]
+    },
+    {
+      "action_id": "lockNode",
+      "label": "锁定节点",
+      "actionKind": "Execution",
+      "write_class": "VisitSegment",
+      "write_targets": [
+        "seg_d1_xihu"
+      ]
+    },
+    {
+      "action_id": "estimateTotalCost",
+      "label": "预估总费用",
+      "actionKind": "Execution",
+      "write_class": "Itinerary",
+      "write_targets": [
+        "itin_001"
+      ]
+    },
+    {
+      "action_id": "generateItinerarySheet",
+      "label": "生成行程单",
+      "actionKind": "Execution",
+      "write_class": "Itinerary",
+      "write_targets": [
+        "itin_001"
+      ]
+    },
+    {
+      "action_id": "saveItinerary",
+      "label": "保存行程",
+      "actionKind": "Execution",
+      "write_class": "Itinerary",
+      "write_targets": [
+        "itin_001"
+      ]
+    },
+    {
+      "action_id": "saveAsTemplate",
+      "label": "保存为模板",
+      "actionKind": "Execution",
+      "write_class": "Itinerary",
+      "write_targets": [
+        "itin_001"
+      ]
+    },
+    {
+      "action_id": "shareItinerary",
+      "label": "分享行程",
+      "actionKind": "Execution",
+      "write_class": "Itinerary",
+      "write_targets": [
+        "itin_001"
+      ]
+    },
+    {
+      "action_id": "exportItinerary",
+      "label": "导出行程",
+      "actionKind": "Execution",
+      "write_class": "Itinerary",
+      "write_targets": [
+        "itin_001"
+      ]
+    },
+    {
+      "action_id": "convertToBooking",
+      "label": "一键转预订",
+      "actionKind": "Execution",
+      "write_class": "Itinerary",
+      "write_targets": [
+        "itin_001"
+      ]
+    },
+    {
+      "action_id": "confirmItinerary",
+      "label": "确认行程",
+      "actionKind": "Execution",
+      "write_class": "Itinerary",
+      "write_targets": [
+        "itin_001"
+      ]
+    }
+  ]
+}

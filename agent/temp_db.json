@@ -1,0 +1,49 @@
+{
+  "name": "行程定制 · 临时数据库",
+  "phase": "A1 需求采集",
+  "source": null,
+  "updatedAt": null,
+  "_format": "与 data/unified_view.json 的 temp_db 同构：扁平 nodes[]（每个含 id/type/label/props），links[] 表达数据本体的对象属性关系。需求采集阶段仅写入 Demand/Agent 分支节点。",
+  "collected": {
+    "q_destination": false,
+    "q_origin": false,
+    "q_date_range": false,
+    "q_party": false,
+    "q_budget": false,
+    "q_preferences": false,
+    "q_constraints": false
+  },
+  "nodes": [
+    {
+      "id": "req_001",
+      "type": "RequirementSpec",
+      "label": "需求规格",
+      "props": {
+        "destination": null,
+        "origin": null,
+        "dates": null,
+        "days": null,
+        "budget": null,
+        "budgetBasis": null,
+        "party": null,
+        "prefs": [],
+        "mustVisit": [],
+        "avoid": []
+      }
+    },
+    {
+      "id": "traveler_main",
+      "type": "Traveler",
+      "label": null,
+      "props": { "adults": null, "children": null, "childAges": [] }
+    }
+  ],
+  "links": [
+    { "source": "traveler_main", "target": "req_001", "rel": "expresses" }
+  ],
+  "_appendOnCollect": {
+    "comment": "下列节点在采集到对应答案时追加进 nodes[]（初始为空）",
+    "Region": "collectDestination 追加 1 个 Region 实例（label=目的地）",
+    "Constraint": "collectConstraints 追加 0..N 个 Constraint 实例（props.kind ∈ mustVisit/avoid/budget/pace/other），并以 req_001 --specifies--> constraint 关系挂接"
+  }
+}

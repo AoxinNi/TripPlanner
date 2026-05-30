@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>操作本体 × 数据本体 × 数据库 — 五分区数据流视图</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: "PingFang SC", "Microsoft YaHei", sans-serif; background: #0f1117; color: #e2e8f0; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+
+header {
+  padding: 9px 18px; background: #1a1d2e; border-bottom: 1px solid #2d3148;
+  display: flex; align-items: center; gap: 14px; flex-shrink: 0;
+}
+header h1 { font-size: 14px; font-weight: 600; color: #a5b4fc; white-space: nowrap; }
+.back-link {
+  font-size: 12px; font-weight: 600; color: #93c5fd; text-decoration: none;
+  background: #1e293b; border: 1px solid #334155; border-radius: 7px; padding: 5px 11px; white-space: nowrap;
+}
+.back-link:hover { background: #273449; color: #bfdbfe; }
+.legend { display: flex; gap: 12px; margin-left: auto; align-items: center; font-size: 11px; flex-wrap: wrap; }
+.legend-item { display: flex; align-items: center; gap: 5px; color: #cbd5e1; }
+.dot { width: 10px; height: 10px; border-radius: 50%; }
+.line-sample { height: 0; width: 22px; border-top-width: 2px; border-top-style: solid; }
+.hint-note { color: #64748b; }
+
+/* five columns */
+.panels { display: flex; flex: 1; overflow: hidden; position: relative; }
+
+.panel { overflow-y: auto; overflow-x: hidden; padding: 12px 10px 24px; position: relative; z-index: 1; }
+.panel::-webkit-scrollbar { width: 5px; }
+.panel::-webkit-scrollbar-thumb { background: #3d4168; border-radius: 2px; }
+
+#opPanel   { width: 21%; border-right: 1px solid #2d3148; }
+#ontoPanel { width: 19%; border-right: 1px solid #2d3148; border-left: 1px solid #2d3148; }
+#dbCol     { width: 44%; display: flex; flex-direction: column; overflow: hidden; border-left: 1px solid #2d3148; }
+#allDbPanel  { height: 50%; border-bottom: 2px solid #334155; }
+#tempDbPanel { height: 50%; }
+
+/* link gutters */
+.bridge { flex-shrink: 0; position: relative; z-index: 0; background: #0c0e14; }
+#bridgeL { width: 8%; }
+#bridgeR { width: 8%; }
+.bridge-hint {
+  position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%, -50%) rotate(-90deg);
+  font-size: 10px; letter-spacing: .15em; color: #2b3147; white-space: nowrap;
+}
+
+.panel-title {
+  font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  padding: 2px 4px 7px; color: #94a3b8; position: sticky; top: -12px;
+  background: #0f1117; z-index: 3; border-bottom: 1px solid #2d3148; margin-bottom: 6px;
+}
+.panel-title.alldb  { color: #5eead4; }
+.panel-title.tempdb { color: #fdba74; }
+.panel-title small { font-weight: 500; text-transform: none; letter-spacing: 0; color: #64748b; margin-left: 6px; }
+
+.kg-group-title {
+  font-size: 11px; font-weight: 700; padding: 7px 4px 3px; margin-top: 3px;
+  border-bottom: 1px dashed #2d3148;
+}
+
+.tree-node {
+  display: flex; align-items: center; padding: 3px 5px; border-radius: 5px;
+  cursor: pointer; user-select: none; transition: background .15s, opacity .15s;
+  white-space: nowrap; position: relative;
+}
+.tree-node:hover { background: #1e2235; }
+.tree-node.highlighted { background: #2d3560; outline: 1px solid #6366f1; }
+.tree-node.dimmed { opacity: .15; }
+
+.node-label { font-size: 12px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; }
+.node-badge { font-size: 9px; padding: 1px 5px; border-radius: 3px; margin-left: 5px; font-weight: 600; flex-shrink: 0; }
+
+.branch-root   .node-label { color: #f1f5f9; font-weight: 700; }
+.branch-Agent  .dot { background: #60a5fa; }
+.branch-Demand .dot { background: #a78bfa; }
+.branch-Resource .dot { background: #34d399; }
+.branch-Plan   .dot { background: #fb923c; }
+.branch-root   .dot { background: #94a3b8; }
+
+.level-Process  .node-label { font-weight: 700; color: #f1f5f9; }
+.level-Activity .node-label { color: #93c5fd; font-weight: 600; }
+.level-Action.dq   .node-label { color: #86efac; }
+.level-Action.exec .node-label { color: #cbd5e1; }
+
+.badge-dq   { background: #14532d; color: #86efac; }
+.badge-exec { background: #334155; color: #cbd5e1; }
+.badge-process { background: #312e81; color: #a5b4fc; }
+.badge-activity { background: #1e3a5f; color: #93c5fd; }
+.badge-count { background: #134e4a; color: #5eead4; }
+.badge-type  { background: #1f2937; color: #94a3b8; }
+
+.indent-0 { padding-left: 3px; }
+.indent-1 { padding-left: 16px; }
+.indent-2 { padding-left: 29px; }
+.indent-3 { padding-left: 42px; }
+
+/* overlay */
+#overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; }
+.seg { fill: none; stroke-width: 1.3; }
+.base { opacity: .15; }
+.base.read  { stroke: #6366f1; marker-end: url(#a-read); }
+.base.write { stroke: #f59e0b; marker-end: url(#a-write); }
+.base.faded { opacity: .03; }
+.active-seg { stroke-width: 2.4; opacity: 1; stroke-dasharray: 7 5; animation: flow .9s linear infinite; }
+.active-seg.param { stroke: #5eead4; marker-end: url(#a-param-on); }
+.active-seg.read  { stroke: #a5b4fc; marker-end: url(#a-read-on); }
+.active-seg.write { stroke: #fbbf24; marker-end: url(#a-write-on); }
+.active-seg.back  { stroke-dasharray: 3 4; }
+@keyframes flow { to { stroke-dashoffset: -24; } }
+.step-badge circle { stroke: #0f1117; stroke-width: 1.5; }
+.step-badge text { font-size: 10px; font-weight: 700; fill: #0f1117; text-anchor: middle; dominant-baseline: central; }
+
+#tooltip {
+  position: fixed; pointer-events: none; background: #1e2235; border: 1px solid #3d4168;
+  border-radius: 6px; padding: 8px 12px; font-size: 12px; color: #e2e8f0;
+  max-width: 340px; z-index: 999; display: none; line-height: 1.6;
+}
+#tooltip code { background: #0f1117; padding: 1px 4px; border-radius: 3px; font-size: 11px; }
+.flow-line { margin-top: 3px; }
+.tool-section { margin-top: 6px; border-top: 1px dashed #3d4168; padding-top: 5px; }
+.tool-tag { display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 3px; margin: 2px 3px 2px 0; font-weight: 600; }
+.tool-tag.api { background: #1e3a5f; color: #7dd3fc; border: 1px solid #2563eb44; }
+.tool-tag.mcp { background: #3b1f54; color: #d8b4fe; border: 1px solid #7c3aed44; }
+
+/* data-ontology tooltip: links & rules */
+.onto-links { margin-top: 6px; border-top: 1px dashed #3d4168; padding-top: 5px; }
+.link-item { margin: 2px 0; font-size: 11.5px; line-height: 1.5; }
+.link-arrow { color: #6366f1; font-weight: 700; margin-right: 2px; }
+.onto-rules { margin-top: 6px; border-top: 1px dashed #3d4168; padding-top: 5px; }
+.rule-tag { display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 3px; margin: 2px 3px 2px 0; font-weight: 500; background: #1c1917; color: #fde68a; border: 1px solid #92400e44; }
+</style>
+</head>
+<body>
+
+<header>
+  <a class="back-link" href="/">↩ 返回 Agent 主视图</a>
+  <h1>操作本体 × 数据本体 × 数据库 · 数据流视图</h1>
+  <div class="legend">
+    <div class="legend-item"><div class="dot" style="background:#86efac"></div>DataQuery</div>
+    <div class="legend-item"><div class="dot" style="background:#cbd5e1"></div>Execution</div>
+    <div class="legend-item"><div class="line-sample" style="border-color:#2dd4bf"></div>取参数 (对话相关数据库→数据本体→操作)</div>
+    <div class="legend-item"><div class="line-sample" style="border-color:#6366f1"></div>读 (操作→数据本体→资源相关数据库)</div>
+    <div class="legend-item"><div class="line-sample" style="border-color:#f59e0b"></div>写 (操作→数据本体→对话相关数据库)</div>
+    <div class="legend-item hint-note">悬停动作查看完整读写闭环</div>
+  </div>
+</header>
+
+<div class="panels">
+  <!-- ① 操作本体 -->
+  <div class="panel" id="opPanel">
+    <div class="panel-title"> 操作本体 <small>Operation</small></div>
+    <div id="opTree"></div>
+  </div>
+
+  <!-- ② 连接区 -->
+  <div class="bridge" id="bridgeL"><span class="bridge-hint">操作 ↔ 数据本体</span></div>
+
+  <!-- ③ 数据本体 -->
+  <div class="panel" id="ontoPanel">
+    <div class="panel-title"> 数据本体 <small> </small></div>
+    <div id="ontoTree"></div>
+  </div>
+
+  <!-- ④ 连接区 -->
+  <div class="bridge" id="bridgeR"><span class="bridge-hint">数据本体 ↔ 数据库</span></div>
+
+  <!-- ⑤ 数据库 -->
+  <div id="dbCol">
+    <div class="panel" id="allDbPanel">
+      <div class="panel-title alldb"> 资源相关数据库 <small>Database</small></div>
+      <div id="allDbTree"></div>
+    </div>
+    <div class="panel" id="tempDbPanel">
+      <div class="panel-title tempdb">对话相关数据库 <small id="tempDbSub"> </small></div>
+      <div id="tempDbTree"></div>
+    </div>
+  </div>
+
+  <!-- cross-layer flow overlay -->
+  <svg id="overlay">
+    <defs>
+      <marker id="a-param" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2dd4bf" opacity="0.55"/></marker>
+      <marker id="a-param-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5eead4"/></marker>
+      <marker id="a-read" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6366f1" opacity="0.55"/></marker>
+      <marker id="a-read-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a5b4fc"/></marker>
+      <marker id="a-write" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f59e0b" opacity="0.55"/></marker>
+      <marker id="a-write-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fbbf24"/></marker>
+    </defs>
+    <g id="baseLayer"></g>
+    <g id="activeLayer"></g>
+  </svg>
+</div>
+
+<div id="tooltip"></div>
+
+<script>
+const SVGNS = 'http://www.w3.org/2000/svg';
+const branchColors = { Agent: '#60a5fa', Demand: '#a78bfa', Resource: '#34d399', Plan: '#fb923c', root: '#94a3b8' };
+
+let DATA, flows = [];
+const opDomMap = {}, ontoDomMap = {}, allDbDomMap = {}, tempDbDomMap = {};
+const domMaps = { op: opDomMap, onto: ontoDomMap, alldb: allDbDomMap, tempdb: tempDbDomMap };
+const panelOf = { op: 'opPanel', onto: 'ontoPanel', alldb: 'allDbPanel', tempdb: 'tempDbPanel' };
+let classLabel = {}, classBranch = {}, tempNodeMap = {}, dbTableMap = {};
+let flowByAction = {};        // action_id -> flow
+let baseSegs = [];            // {fromSide,fromId,toSide,toId,phase} for all flows
+
+// Served by trip_planner_server.py (which reads it straight off disk).
+fetch('/data/unified_view.json')
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(d => init(d.data || d))
+  .catch(e => { document.body.innerHTML += `<p style="color:#f87171;padding:20px">加载失败: ${e}<br>请用 python trip_planner_server.py 启动服务后访问。</p>`; });
+
+function init(data) {
+  DATA = data;
+  flows = data.flows || [];
+  data.ontology.classes.forEach(c => { classLabel[c.id] = c.label; classBranch[c.id] = c.branch; });
+  (data.database.tables || []).forEach(t => dbTableMap[t.id] = t);
+  (data.temp_db.nodes || []).forEach(n => tempNodeMap[n.id] = n);
+  flows.forEach(f => flowByAction[f.action_id] = f);
+  document.getElementById('tempDbSub').textContent = data.temp_db.source || 'A-Box';
+
+  buildOpTree(data.operation);
+  buildClassTree(data.ontology.classes, document.getElementById('ontoTree'), ontoDomMap, 'onto');
+  buildClassTree(data.database.tables, document.getElementById('allDbTree'), allDbDomMap, 'alldb');
+  buildTempDb(data.temp_db);
+
+  baseSegs = buildBaseSegments();
+
+  requestAnimationFrame(() => requestAnimationFrame(drawBase));
+  window.addEventListener('resize', () => requestAnimationFrame(redraw));
+  ['opPanel', 'ontoPanel', 'allDbPanel', 'tempDbPanel'].forEach(id =>
+    document.getElementById(id).addEventListener('scroll', () => requestAnimationFrame(redraw)));
+}
+
+// ── operation tree (col 1) ──────────────────────────────────────────────────
+function buildOpTree(op) {
+  const container = document.getElementById('opTree');
+  const children = {};
+  op.edges.filter(e => e.rel === 'contains').forEach(e => (children[e.source] = children[e.source] || []).push(e.target));
+  const nodeMap = {}; op.nodes.forEach(n => nodeMap[n.id] = n);
+
+  (function render(id, depth) {
+    const n = nodeMap[id]; if (!n) return;
+    const isDQ = n.actionKind === 'DataQuery', isExec = n.actionKind === 'Execution';
+    const div = document.createElement('div');
+    div.className = ['tree-node', `indent-${Math.min(depth, 3)}`, `level-${n.level}`,
+      n.level === 'Action' ? (isDQ ? 'dq' : 'exec') : ''].join(' ');
+    div.dataset.id = id; div.dataset.side = 'op';
+    div.appendChild(dotEl(isDQ ? '#86efac' : isExec ? '#94a3b8' : n.level === 'Activity' ? '#93c5fd' : '#a5b4fc'));
+    div.appendChild(labelEl(n.label));
+    if (n.level === 'Process') div.appendChild(badge('Process', 'badge-process'));
+    else if (n.level === 'Activity') div.appendChild(badge('Activity', 'badge-activity'));
+    else if (isDQ) div.appendChild(badge('DataQuery', 'badge-dq'));
+    else if (isExec) div.appendChild(badge('Execution', 'badge-exec'));
+    bindHover(div, id, 'op');
+    opDomMap[id] = div; container.appendChild(div);
+    (children[id] || []).forEach(c => render(c, depth + 1));
+  })('ItineraryCustomization', 0);
+}
+
+// ── class tree, shared by data-ontology (col 3) and all-database (col 5 top) ──
+function buildClassTree(items, container, map, side) {
+  const children = {}, byId = {};
+  items.forEach(c => { byId[c.id] = c; if (c.subClassOf) (children[c.subClassOf] = children[c.subClassOf] || []).push(c.id); });
+
+  (function render(id, depth) {
+    const c = byId[id]; if (!c) return;
+    const div = document.createElement('div');
+    div.className = ['tree-node', `indent-${Math.min(depth, 3)}`, `branch-${c.branch}`].join(' ');
+    div.dataset.id = id; div.dataset.side = side;
+    div.appendChild(dotEl(branchColors[c.branch] || '#94a3b8'));
+    div.appendChild(labelEl(c.label));
+    if (side === 'alldb') div.appendChild(badge(c.count + ' 行', 'badge-count'));
+    bindHover(div, id, side);
+    map[id] = div; container.appendChild(div);
+    (children[id] || []).forEach(cid => render(cid, depth + 1));
+  })('TravelEntity', 0);
+}
+
+// ── temporary database (col 5 bottom): grouped by branch ────────────────────
+function buildTempDb(tdb) {
+  const container = document.getElementById('tempDbTree');
+  const order = ['Agent', 'Demand', 'Resource', 'Plan', 'root'];
+  const classOrder = {}; DATA.ontology.classes.forEach((c, i) => classOrder[c.id] = i);
+  const groups = {};
+  (tdb.nodes || []).forEach(n => { const b = classBranch[n.type] || 'root'; (groups[b] = groups[b] || []).push(n); });
+
+  order.forEach(b => {
+    const list = groups[b]; if (!list || !list.length) return;
+    list.sort((x, y) => (classOrder[x.type] ?? 99) - (classOrder[y.type] ?? 99));
+    const gt = document.createElement('div');
+    gt.className = 'kg-group-title'; gt.style.color = branchColors[b]; gt.textContent = brLabel(b);
+    container.appendChild(gt);
+    list.forEach(n => {
+      const div = document.createElement('div');
+      div.className = ['tree-node', 'indent-1', `branch-${b}`].join(' ');
+      div.dataset.id = n.id; div.dataset.side = 'tempdb';
+      div.appendChild(dotEl(branchColors[b] || '#94a3b8'));
+      div.appendChild(labelEl(n.label));
+      const t = classLabel[n.type]; if (t) div.appendChild(badge(t, 'badge-type'));
+      bindHover(div, n.id, 'tempdb');
+      tempDbDomMap[n.id] = div; container.appendChild(div);
+    });
+  });
+}
+function brLabel(b) { return { Agent: '主体 Agent', Demand: '需求侧 Demand', Resource: '资源侧 Resource', Plan: '计划侧 Plan', root: '其他' }[b] || b; }
+
+// ── segment models ──────────────────────────────────────────────────────────
+// forward-only set for the faint base layer (no back-arc, deduped)
+function buildBaseSegments() {
+  const segs = [], seen = new Set();
+  const add = (fs, fi, ts, ti, phase) => {
+    const k = [fs, fi, ts, ti, phase].join('|'); if (seen.has(k)) return; seen.add(k);
+    segs.push({ fromSide: fs, fromId: fi, toSide: ts, toId: ti, phase });
+  };
+  flows.forEach(f => {
+    if (f.actionKind === 'DataQuery') {
+      add('op', f.action_id, 'onto', f.read_class, 'read');
+      add('onto', f.read_class, 'alldb', f.read_class, 'read');
+      f.write_targets.forEach(t => add('onto', f.write_class, 'tempdb', t, 'write'));
+    } else {
+      f.write_targets.forEach(t => add('onto', f.write_class, 'tempdb', t, 'write'));
+      add('op', f.action_id, 'onto', f.write_class, 'write');
+    }
+  });
+  return segs;
+}
+
+// full ordered path for a single flow (steps + back-arc)
+// Rule: no direct lines between Op and DB — everything routes through Onto.
+// DataQuery: 8-step closed loop   TempDB→Onto→Op → Op→Onto→AllDB → AllDB→Onto→Op → Op→Onto→TempDB
+// Execution: 2-step               Op→Onto → Onto→TempDB
+function buildFlowPath(f) {
+  const segs = [];
+  if (f.actionKind === 'DataQuery') {
+    // ① TempDB → Onto  (param, back through right bridge)
+    (f.read_params || []).forEach(p => segs.push({ fromSide: 'tempdb', fromId: p, toSide: 'onto', toId: f.read_class, phase: 'param', step: 1, back: true }));
+    // ② Onto → Op  (param, back through left bridge)
+    segs.push({ fromSide: 'onto', fromId: f.read_class, toSide: 'op', toId: f.action_id, phase: 'param', step: 2, back: true });
+    // ③ Op → Onto  (read query through left bridge)
+    segs.push({ fromSide: 'op', fromId: f.action_id, toSide: 'onto', toId: f.read_class, phase: 'read', step: 3 });
+    // ④ Onto → AllDB  (read through right bridge)
+    segs.push({ fromSide: 'onto', fromId: f.read_class, toSide: 'alldb', toId: f.read_class, phase: 'read', step: 4 });
+    // ⑤ AllDB → Onto  (return results, back through right bridge)
+    segs.push({ fromSide: 'alldb', fromId: f.read_class, toSide: 'onto', toId: f.read_class, phase: 'read', step: 5, back: true });
+    // ⑥ Onto → Op  (return results, back through left bridge)
+    segs.push({ fromSide: 'onto', fromId: f.read_class, toSide: 'op', toId: f.action_id, phase: 'read', step: 6, back: true });
+    // ⑦ Op → Onto  (write through left bridge)
+    segs.push({ fromSide: 'op', fromId: f.action_id, toSide: 'onto', toId: f.write_class, phase: 'write', step: 7, off: 7 });
+    // ⑧ Onto → TempDB  (write through right bridge)
+    f.write_targets.forEach(t => segs.push({ fromSide: 'onto', fromId: f.write_class, toSide: 'tempdb', toId: t, phase: 'write', step: 8 }));
+  } else {
+    segs.push({ fromSide: 'op', fromId: f.action_id, toSide: 'onto', toId: f.write_class, phase: 'write', step: 1 });
+    f.write_targets.forEach(t => segs.push({ fromSide: 'onto', fromId: f.write_class, toSide: 'tempdb', toId: t, phase: 'write', step: 2 }));
+  }
+  return segs;
+}
+
+// ── geometry ────────────────────────────────────────────────────────────────
+function anchor(side, id) {
+  const el = domMaps[side][id]; if (!el) return null;
+  const r = el.getBoundingClientRect();
+  const p = document.getElementById(panelOf[side]).getBoundingClientRect();
+  const cy = r.top + r.height / 2;
+  // Clamp the vertical anchor into the panel's visible band so flow lines are
+  // still drawn — anchored to the panel's top/bottom edge — even when the node
+  // itself is scrolled out of view. (Horizontal position stays valid regardless
+  // of vertical scroll, so the line keeps its correct left/right attachment.)
+  const offBand = r.bottom < p.top + 4 || r.top > p.bottom - 4;
+  return { rect: r, cy: Math.max(p.top + 2, Math.min(p.bottom - 2, cy)), offBand };
+}
+
+function segPath(seg, base) {
+  const a = anchor(seg.fromSide, seg.fromId), b = anchor(seg.toSide, seg.toId);
+  if (!a || !b) return null;
+  const off = seg.off || 0;
+  if (seg.back) {
+    const x1 = a.rect.left - base.left, y1 = a.cy - base.top;
+    const x2 = b.rect.right - base.left, y2 = b.cy - base.top;
+    const dxAbs = Math.abs(x1 - x2);
+    const bow = (38 + dxAbs * 0.05) * (seg.phase === 'param' ? -1 : 1);   // param bows up, return bows down
+    return { d: `M${x1},${y1} C${x1 - dxAbs * 0.3},${y1 + bow} ${x2 + dxAbs * 0.3},${y2 + bow} ${x2},${y2}`,
+             mid: [(x1 + x2) / 2, (y1 + y2) / 2 + bow * 0.75] };
+  }
+  const x1 = a.rect.right - base.left, y1 = a.cy - base.top + off;
+  const x2 = b.rect.left - base.left, y2 = b.cy - base.top + off;
+  const dx = Math.max(36, (x2 - x1) * 0.45);
+  return { d: `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`,
+           mid: [0.125 * x1 + 0.375 * (x1 + dx) + 0.375 * (x2 - dx) + 0.125 * x2, (y1 + y2) / 2] };
+}
+
+function panelsRect() { return document.querySelector('.panels').getBoundingClientRect(); }
+
+// ── draw base layer ─────────────────────────────────────────────────────────
+function drawBase() {
+  const layer = document.getElementById('baseLayer');
+  layer.innerHTML = '';
+  const base = panelsRect();
+  baseSegs.forEach(seg => {
+    const g = segPath(seg, base); if (!g) return;
+    const p = document.createElementNS(SVGNS, 'path');
+    p.setAttribute('d', g.d);
+    p.setAttribute('class', `seg base ${seg.phase}`);
+    layer.appendChild(p);
+  });
+}
+
+function redraw() { drawBase(); if (hoverState) renderActive(hoverState); }
+
+// ── hover / active flow ─────────────────────────────────────────────────────
+let hoverState = null;
+
+function bindHover(el, id, side) {
+  el.addEventListener('mouseenter', e => onHover(id, side, e));
+  el.addEventListener('mousemove', moveTooltip);
+  el.addEventListener('mouseleave', clearHover);
+}
+
+function relatedFlows(id, side) {
+  if (side === 'op') { const f = flowByAction[id]; return f ? [f] : []; }
+  if (side === 'onto') return flows.filter(f => f.read_class === id || f.write_class === id);
+  if (side === 'alldb') return flows.filter(f => f.read_class === id);
+  if (side === 'tempdb') return flows.filter(f => f.write_targets.includes(id) || (f.read_params || []).includes(id));
+  return [];
+}
+
+function onHover(id, side, e) {
+  const fs = relatedFlows(id, side);
+  showTooltip(e, tooltipHtml(id, side, fs));
+  if (!fs.length) { resetActive(); return; }
+  hoverState = { flows: fs, single: fs.length === 1 };
+  renderActive(hoverState);
+}
+
+function renderActive(state) {
+  const layer = document.getElementById('activeLayer');
+  layer.innerHTML = '';
+  const base = panelsRect();
+
+  // fade the base layer
+  document.querySelectorAll('#baseLayer .seg').forEach(p => p.classList.add('faded'));
+
+  // collect highlighted node keys per side
+  const keep = { op: new Set(), onto: new Set(), alldb: new Set(), tempdb: new Set() };
+  state.flows.forEach(f => {
+    buildFlowPath(f).forEach(seg => {
+      keep[seg.fromSide].add(seg.fromId); keep[seg.toSide].add(seg.toId);
+      const g = segPath(seg, base); if (!g) return;
+      const p = document.createElementNS(SVGNS, 'path');
+      p.setAttribute('d', g.d);
+      p.setAttribute('class', `seg active-seg ${seg.phase}${seg.back ? ' back' : ''}`);
+      layer.appendChild(p);
+      if (state.single) layer.appendChild(stepBadge(g.mid, seg.step, seg.phase));
+    });
+  });
+
+  // dim non-participating rows
+  Object.keys(domMaps).forEach(side => {
+    Object.entries(domMaps[side]).forEach(([nid, el]) => {
+      el.classList.remove('highlighted', 'dimmed');
+      el.classList.add(keep[side].has(nid) ? 'highlighted' : 'dimmed');
+    });
+  });
+}
+
+function stepBadge(mid, step, phase) {
+  const g = document.createElementNS(SVGNS, 'g'); g.setAttribute('class', 'step-badge');
+  const c = document.createElementNS(SVGNS, 'circle');
+  c.setAttribute('cx', mid[0]); c.setAttribute('cy', mid[1]); c.setAttribute('r', 8);
+  c.setAttribute('fill', phase === 'param' ? '#5eead4' : phase === 'read' ? '#a5b4fc' : '#fbbf24');
+  const t = document.createElementNS(SVGNS, 'text');
+  t.setAttribute('x', mid[0]); t.setAttribute('y', mid[1]); t.textContent = step;
+  g.appendChild(c); g.appendChild(t); return g;
+}
+
+function resetActive() {
+  hoverState = null;
+  document.getElementById('activeLayer').innerHTML = '';
+  document.querySelectorAll('#baseLayer .seg').forEach(p => p.classList.remove('faded'));
+  Object.values(domMaps).forEach(m => Object.values(m).forEach(el => el.classList.remove('highlighted', 'dimmed')));
+}
+
+function clearHover() { hideTooltip(); resetActive(); }
+
+// ── tooltip ─────────────────────────────────────────────────────────────────
+const tt = document.getElementById('tooltip');
+function showTooltip(e, html) { tt.innerHTML = html; tt.style.display = 'block'; moveTooltip(e); }
+function moveTooltip(e) {
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + 300 > window.innerWidth) x = e.clientX - 300;
+  if (y + 180 > window.innerHeight) y = e.clientY - 180;
+  tt.style.left = x + 'px'; tt.style.top = y + 'px';
+}
+function hideTooltip() { tt.style.display = 'none'; }
+
+function tooltipHtml(id, side, fs) {
+  if (side === 'op') return opTooltip(id, fs[0]);
+  if (side === 'onto') return `<b>${classLabel[id]}</b> <span style="color:#94a3b8">数据本体类</span>` + classMetaHtml(id) + flowsBrief(fs, '相关动作');
+  if (side === 'alldb') { const t = dbTableMap[id]; return `<b>${t.label}</b> <span style="color:#5eead4">资源相关数据库</span><br>SQL 表: <code>${t.table}</code> · ${t.count} 行` + flowsBrief(fs, '被查询于'); }
+  const n = tempNodeMap[id];
+  const asParam = fs.filter(f => (f.read_params || []).includes(id));
+  const asWrite = fs.filter(f => f.write_targets.includes(id));
+  let extra = '';
+  if (asParam.length) extra += `<div class="flow-line"><span style="color:#5eead4">作输入参数 ${asParam.length} 个:</span> ${asParam.map(f => f.label).join('、')}</div>`;
+  if (asWrite.length) extra += `<div class="flow-line"><span style="color:#fbbf24">被写入 ${asWrite.length} 个:</span> ${asWrite.map(f => f.label).join('、')}</div>`;
+  return `<b>${n.label}</b> <span style="color:#fdba74">对话相关数据库</span> <span style="color:#94a3b8">(${classLabel[n.type] || n.type})</span>` + extra;
+}
+
+// Tool map — only Execution actions carry external tool annotations
+const EXEC_TOOLS = {
+  // A1 需求采集
+  collectDestination:    [{ t: 'api', n: '高德地图 地理编码' }],
+  collectOrigin:         [{ t: 'api', n: '高德地图 地理编码' }],
+  // A2 资源检索 (API-driven Execution, formerly DataQuery)
+  queryCandidateHotels:       [{ t: 'api', n: '携程酒店 API' }],
+  queryCandidatePerformances: [{ t: 'api', n: '大麦网 API' }, { t: 'api', n: '猫眼演出 API' }],
+  queryIntercityTransport:    [{ t: 'api', n: '12306 API' }, { t: 'api', n: '携程机票 API' }],
+  queryWeather:               [{ t: 'api', n: '和风天气 API' }],
+  // A3 行程编排
+  orderNodesByGeo:       [{ t: 'api', n: '高德地图 路线规划' }],
+  queryTransferTime:     [{ t: 'api', n: '高德地图 路线规划' }],
+  insertTransferSegment: [{ t: 'api', n: '高德地图 公交/驾车路线' }],
+  insertDiningNode:      [{ t: 'api', n: '大众点评 API' }, { t: 'api', n: '美团 API' }],
+  assignAccommodation:   [{ t: 'api', n: '携程酒店 API' }],
+  // A4 校验与优化 (computation + API, formerly DataQuery)
+  calcOptimalRoute:            [{ t: 'api', n: '高德地图 多点路线' }],
+  checkTimeWindowConflict:     [{ t: 'api', n: '高德地图 路线规划' }],
+  checkReservationFeasibility: [{ t: 'api', n: '景区预约 API' }],
+  // A5 交互调整
+  addNode:               [{ t: 'api', n: '高德地图 周边搜索' }, { t: 'api', n: '大众点评 API' }],
+  replaceNode:           [{ t: 'api', n: '高德地图 周边搜索' }, { t: 'api', n: '大众点评 API' }],
+  // A6 确认与输出
+  estimateTotalCost:     [{ t: 'api', n: '携程价格 API' }, { t: 'api', n: '美团价格 API' }],
+  generateItinerarySheet:[{ t: 'mcp', n: 'PDF 生成 MCP' }],
+  saveItinerary:         [{ t: 'mcp', n: '云存储 MCP (OSS)' }],
+  saveAsTemplate:        [{ t: 'mcp', n: '云存储 MCP (OSS)' }],
+  shareItinerary:        [{ t: 'api', n: '微信分享 API' }, { t: 'mcp', n: '邮件 MCP' }],
+  exportItinerary:       [{ t: 'mcp', n: 'PDF 生成 MCP' }, { t: 'mcp', n: '日历 MCP (iCal)' }],
+  convertToBooking:      [{ t: 'api', n: '携程下单 API' }, { t: 'api', n: '12306 API' }, { t: 'api', n: '酒店预订 API' }],
+};
+
+// ── data-ontology class metadata: links (object properties) + business rules ──
+const CLASS_META = {
+  TravelEntity: {
+    links: [],
+    rules: ['所有旅游领域实体的抽象根类']
+  },
+  Agent: {
+    links: [],
+    rules: ['主体分支：描述参与行程的人']
+  },
+  Traveler: {
+    links: [
+      { rel: 'expresses',   label: '表达需求', target: 'RequirementSpec' },
+      { rel: 'ownsPlan',    label: '拥有行程', target: 'Itinerary' }
+    ],
+    rules: ['同行人数影响住宿房型与交通座位数', '老年人/儿童出行需降低步行强度', '单人出行可选青旅，家庭出行需套房']
+  },
+  Demand: {
+    links: [],
+    rules: ['需求分支：用户意图与约束的结构化表达']
+  },
+  RequirementSpec: {
+    links: [
+      { rel: 'generatesPlan', label: '生成行程', target: 'Itinerary' },
+      { rel: 'specifies',     label: '指定约束', target: 'Constraint' },
+      { rel: 'targets',       label: '目标地区', target: 'Region' }
+    ],
+    rules: ['出发/回程日期决定行程总天数', '目的地决定资源检索地理范围', '需求变更需重新触发行程编排']
+  },
+  PreferenceTag: {
+    links: [],
+    rules: ['标签匹配度排序候选景点/餐饮', '"亲子/户外/文化/美食"等标签影响推荐权重', '多标签取交集缩小候选范围']
+  },
+  Budget: {
+    links: [],
+    rules: ['预算不足时优先削减可选项', '总费用超预算触发行程调整建议', '分项预算 (交通/住宿/门票) 独立约束']
+  },
+  Constraint: {
+    links: [
+      { rel: 'constrains',  label: '约束行程', target: 'Itinerary' },
+      { rel: 'specifiedBy', label: '来源于',   target: 'RequirementSpec' }
+    ],
+    rules: ['硬约束 (日期/预算) 不可违背', '软约束 (偏好) 尽量满足', '约束冲突需主动向用户确认']
+  },
+  Resource: {
+    links: [],
+    rules: ['资源分支：可被行程引用的外部实体']
+  },
+  Region: {
+    links: [
+      { rel: 'contains',    label: '包含地点', target: 'Place' },
+      { rel: 'targetedBy',  label: '被需求指定', target: 'RequirementSpec' },
+      { rel: 'hasForecast', label: '拥有天气预报', target: 'Weather' }
+    ],
+    rules: ['跨区行程增加交通成本与时间', '同区景点合并至同日安排', '热门城市节假日资源紧张']
+  },
+  Place: {
+    links: [
+      { rel: 'locatedIn',  label: '位于',       target: 'Region' },
+      { rel: 'governedBy', label: '受规则约束', target: 'TemporalRule' }
+    ],
+    rules: ['同一地点不可重复安排', '地点间距离决定交通接驳时间']
+  },
+  Attraction: {
+    links: [
+      { rel: 'locatedIn',  label: '位于',       target: 'Region' },
+      { rel: 'governedBy', label: '受规则约束', target: 'TemporalRule' }
+    ],
+    rules: ['户外景点雨天体验下降，建议替换室内', '需攀爬的景点不适合老年人/幼儿', '热门景点需提前预约，否则标记风险', '推荐游览时长影响日程排布']
+  },
+  Accommodation: {
+    links: [
+      { rel: 'hostsDay',   label: '承接住宿', target: 'ItineraryDay' },
+      { rel: 'locatedIn',  label: '位于',     target: 'Region' }
+    ],
+    rules: ['每日末片段终点应靠近住宿', '连住同一酒店减少行李搬运', '入住/退房时间影响首末日安排']
+  },
+  Dining: {
+    links: [
+      { rel: 'locatedIn', label: '位于', target: 'Region' }
+    ],
+    rules: ['用餐安排在合理时段 (11-13, 17-19)', '当地特色餐饮优先推荐', '就近选择减少绕路时间']
+  },
+  Performance: {
+    links: [
+      { rel: 'locatedIn',  label: '位于',       target: 'Region' },
+      { rel: 'governedBy', label: '受规则约束', target: 'TemporalRule' }
+    ],
+    rules: ['演出有固定场次，时间不可调', '需提前购票，余票不足时建议替换', '演出时长锁定时间窗口']
+  },
+  TransportRoute: {
+    links: [
+      { rel: 'usedIn', label: '用于交通片段', target: 'TransferSegment' }
+    ],
+    rules: ['优先推荐耗时最短方案', '高铁/机票需提前预订', '市内交通优先地铁/公交']
+  },
+  TemporalRule: {
+    links: [
+      { rel: 'governs', label: '约束地点', target: 'Place' }
+    ],
+    rules: ['时间规则分支：开放时间与预约规则']
+  },
+  OpeningHours: {
+    links: [
+      { rel: 'governs', label: '约束地点', target: 'Place' }
+    ],
+    rules: ['闭馆日/休息日不可安排访问', '建议避开入园高峰时段', '夜间开放景点可排入晚间行程']
+  },
+  ReservationRule: {
+    links: [
+      { rel: 'governs', label: '约束地点', target: 'Place' }
+    ],
+    rules: ['限流景区必须预约方可进入', '提前天数不足时标记预约风险', '免预约景点无需校验此规则']
+  },
+  Weather: {
+    links: [
+      { rel: 'forecastFor', label: '预报地区', target: 'Region' }
+    ],
+    rules: ['雨天自动推荐室内替代方案', '极端天气 (台风/暴雨) 取消户外安排', '高温天气减少户外步行量']
+  },
+  Plan: {
+    links: [],
+    rules: ['计划分支：最终生成的行程结构']
+  },
+  Itinerary: {
+    links: [
+      { rel: 'hasDay',        label: '含每日计划', target: 'ItineraryDay' },
+      { rel: 'constrainedBy', label: '受约束',     target: 'Constraint' },
+      { rel: 'generatedFrom', label: '生成自',     target: 'RequirementSpec' },
+      { rel: 'ownedBy',       label: '属于',       target: 'Traveler' }
+    ],
+    rules: ['总天数不可超过需求规格限定', '总预算需在限额内', '行程需有明确的 status 状态流转']
+  },
+  ItineraryDay: {
+    links: [
+      { rel: 'hasSegment', label: '含片段', target: 'TripSegment' },
+      { rel: 'staysAt',   label: '入住',   target: 'Accommodation' },
+      { rel: 'dayOf',     label: '属于行程', target: 'Itinerary' }
+    ],
+    rules: ['每日活动不宜超过 4-5 个', '首片段需衔接出发点/住宿', '末片段终点应靠近当日住宿']
+  },
+  TripSegment: {
+    links: [
+      { rel: 'nextSegment', label: '下一片段', target: 'TripSegment' }
+    ],
+    rules: ['片段间时间不可重叠', '相邻片段需交通衔接']
+  },
+  VisitSegment: {
+    links: [
+      { rel: 'visits', label: '访问地点', target: 'Place' }
+    ],
+    rules: ['游览时长需参考推荐用时', '预约时段锁定后不可移动']
+  },
+  TransferSegment: {
+    links: [
+      { rel: 'transferBy', label: '使用交通', target: 'TransportRoute' }
+    ],
+    rules: ['交通时间纳入日程计算', '换乘次数过多影响体验评分']
+  },
+  DiningSegment: {
+    links: [],
+    rules: ['就近选择餐饮地点', '避免与游览时间窗口冲突']
+  }
+};
+
+function classMetaHtml(id) {
+  const meta = CLASS_META[id];
+  if (!meta) return '';
+  let s = '';
+  if (meta.links && meta.links.length) {
+    s += `<div class="onto-links"><b style="color:#a5b4fc">🔗 对象属性:</b>`;
+    meta.links.forEach(l => {
+      s += `<div class="link-item"><span class="link-arrow">→</span> <code>${classLabel[l.target] || l.target}</code> <span style="color:#94a3b8">(${l.label})</span></div>`;
+    });
+    s += '</div>';
+  }
+  if (meta.rules && meta.rules.length) {
+    s += `<div class="onto-rules"><b style="color:#fde68a">📋 业务规则:</b><br>`;
+    meta.rules.forEach(r => {
+      s += `<span class="rule-tag">${r}</span>`;
+    });
+    s += '</div>';
+  }
+  return s;
+}
+
+function toolsHtml(actionId) {
+  const tools = EXEC_TOOLS[actionId];
+  if (!tools) return '';
+  return `<div class="tool-section"><b style="color:#7dd3fc">🔧 外部工具:</b><br>`
+    + tools.map(t => `<span class="tool-tag ${t.t}">${t.t.toUpperCase()} ${t.n}</span>`).join('')
+    + `</div>`;
+}
+
+function opTooltip(id, f) {
+  const n = DATA.operation.nodes.find(x => x.id === id);
+  if (!n) return id;
+  let s = `<b>${n.label}</b><br>级别: ${n.level}`;
+  if (n.actionKind) s += ` · <span style="color:${n.actionKind === 'DataQuery' ? '#86efac' : '#cbd5e1'}">${n.actionKind}</span>`;
+  if (!f) return s;
+  if (f.actionKind === 'DataQuery') {
+    const params = (f.read_params || []).map(t => tempNodeMap[t].label).join('、');
+    s += `<div class="flow-line"><b style="color:#5eead4">读写闭环 (8步):</b></div>`;
+    s += `<div class="flow-line">① 对话相关数据库 → 数据本体 取参数 ${params}</div>`;
+    s += `<div class="flow-line">② 数据本体 → 操作 传参数</div>`;
+    s += `<div class="flow-line">③ 操作 → 数据本体 <code>${classLabel[f.read_class]}</code></div>`;
+    s += `<div class="flow-line">④ 数据本体 → 资源相关数据库 <code>${dbTableMap[f.read_class].table}</code> (按参数筛选)</div>`;
+    s += `<div class="flow-line">⑤ 资源相关数据库 → 数据本体 (返回结果)</div>`;
+    s += `<div class="flow-line">⑥ 数据本体 → 操作 (返回结果)</div>`;
+    s += `<div class="flow-line">⑦ 操作 → 数据本体 <code>${classLabel[f.write_class]}</code></div>`;
+    s += `<div class="flow-line">⑧ 数据本体 → 对话相关数据库 ${f.write_targets.map(t => tempNodeMap[t].label).join('、')}</div>`;
+  } else {
+    s += `<div class="flow-line"><b style="color:#fbbf24">写入流程:</b></div>`;
+    s += `<div class="flow-line">① 操作 → 数据本体 <code>${classLabel[f.write_class]}</code></div>`;
+    s += `<div class="flow-line">② 数据本体 → 对话相关数据库 ${f.write_targets.map(t => tempNodeMap[t].label).join('、')}</div>`;
+    s += toolsHtml(id);
+  }
+  return s;
+}
+
+function flowsBrief(fs, label) {
+  if (!fs.length) return '';
+  return `<div class="flow-line"><span style="color:#94a3b8">${label} ${fs.length} 个动作:</span> ${fs.map(f => f.label).join('、')}</div>`;
+}
+
+// ── small DOM helpers ───────────────────────────────────────────────────────
+function dotEl(color) { const d = document.createElement('div'); d.className = 'dot'; d.style.background = color; d.style.marginRight = '6px'; d.style.flexShrink = '0'; return d; }
+function labelEl(text) { const s = document.createElement('span'); s.className = 'node-label'; s.textContent = text; return s; }
+function badge(text, cls) { const b = document.createElement('span'); b.className = `node-badge ${cls}`; b.textContent = text; return b; }
+</script>
+</body>
+</html>
